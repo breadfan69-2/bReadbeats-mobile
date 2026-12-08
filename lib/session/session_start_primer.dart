@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../generated/protobuf/constants.pbenum.dart' as enums;
 import '../models/device_models.dart';
+import '../services/focstim_protocol_compatibility.dart';
 
 typedef AxisMoveFn =
     Future<void> Function(enums.AxisType axis, double value, int intervalMs);
@@ -38,11 +39,19 @@ class SessionStartPrimer {
     required double cal4B,
     required double cal4C,
     required double cal4D,
+    FocstimProtocolMode protocolMode = FocstimProtocolMode.legacyV1,
   }) async {
+    final double transmittedPulseHz =
+        FocstimProtocolCompatibility.mapPulseFrequency(
+          protocolMode: protocolMode,
+          requestedHz: initialPulseHz,
+          carrierHz: initialCarrierHz,
+          pulseWidthCycles: pulseWidthCycles,
+        );
     final List<Future<void>> setupOps = <Future<void>>[
       moveAxis(enums.AxisType.AXIS_WAVEFORM_AMPLITUDE_AMPS, 0.0, 0),
       moveAxis(enums.AxisType.AXIS_CARRIER_FREQUENCY_HZ, initialCarrierHz, 0),
-      moveAxis(enums.AxisType.AXIS_PULSE_FREQUENCY_HZ, initialPulseHz, 0),
+      moveAxis(enums.AxisType.AXIS_PULSE_FREQUENCY_HZ, transmittedPulseHz, 0),
       moveAxis(enums.AxisType.AXIS_PULSE_WIDTH_IN_CYCLES, pulseWidthCycles, 0),
       moveAxis(
         enums.AxisType.AXIS_PULSE_RISE_TIME_CYCLES,
@@ -71,10 +80,20 @@ class SessionStartPrimer {
       setupOps.addAll(<Future<void>>[
         moveAxis(enums.AxisType.AXIS_POSITION_ALPHA, 0.0, 0),
         moveAxis(enums.AxisType.AXIS_POSITION_BETA, 0.0, 0),
-        moveAxis(enums.AxisType.AXIS_CALIBRATION_3_UP, cal3Neutral, 0),
-        moveAxis(enums.AxisType.AXIS_CALIBRATION_3_LEFT, cal3Right, 0),
-        moveAxis(enums.AxisType.AXIS_CALIBRATION_3_CENTER, cal3Center, 0),
       ]);
+      final Map<enums.AxisType, double> calibration =
+          FocstimProtocolCompatibility.mapThreePhaseCalibration(
+            protocolMode: protocolMode,
+            neutralDb: cal3Neutral,
+            rightDb: cal3Right,
+            centerDb: cal3Center,
+          );
+      setupOps.addAll(
+        calibration.entries.map(
+          (MapEntry<enums.AxisType, double> entry) =>
+              moveAxis(entry.key, entry.value, 0),
+        ),
+      );
     }
 
     await Future.wait(setupOps);

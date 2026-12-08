@@ -53,6 +53,7 @@ class HeartbeatBaseAndCalibrationController {
     required ThreePhaseCalibrationLevelUpdater updateThreePhaseElectrodeLevels,
     required CalibrationOutputRecorder recordCalibrationOutput,
     required int nowMs,
+    FocstimProtocolMode protocolMode = FocstimProtocolMode.legacyV1,
   }) {
     final List<HeartbeatAxisCommand> baseAxisCommands =
         heartbeatAxisCommandMapper.mapBaseAndCalibrationAxes(
@@ -70,6 +71,7 @@ class HeartbeatBaseAndCalibrationController {
           cal4B: cal4B,
           cal4C: cal4C,
           cal4D: cal4D,
+          protocolMode: protocolMode,
         );
 
     heartbeatAxisDispatchController.queueCommands(

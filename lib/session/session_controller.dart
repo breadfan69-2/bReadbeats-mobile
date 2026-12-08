@@ -8,7 +8,8 @@ import '../services/focstim_api_service.dart';
 import 'device_transport.dart';
 
 class SessionController {
-  SessionController({required DeviceTransport transport}) : _transport = transport;
+  SessionController({required DeviceTransport transport})
+    : _transport = transport;
 
   final DeviceTransport _transport;
 
@@ -23,8 +24,9 @@ class SessionController {
   static const int _watchdogStaleMs =
       4000; // 4 s — matches FOC-Stim keepalive timeout
 
-  static const int _requiredFirmwareMajor = 1;
-  static const int _requiredFirmwareMinor = 1;
+  static const int _legacyFirmwareMajor = 1;
+  static const int _minimumLegacyFirmwareMinor = 1;
+  static const int _currentFirmwareMajor = 2;
   static const String _requiredFirmwareBranch = 'main';
   static const double _imuSampleRateHz = 104.0;
   static const double _imuAccFullscaleG = 4.0;
@@ -35,6 +37,8 @@ class SessionController {
   bool get sessionRunning => _sessionRunning;
   FocstimFirmwareVersion? get firmware => _firmware;
   FocstimCapabilities? get capabilities => _capabilities;
+  FocstimProtocolMode get protocolMode =>
+      _firmware?.protocolMode ?? FocstimProtocolMode.legacyV1;
 
   void markConnectionState(FocstimConnectionState state) {
     _connectionState = state;
@@ -59,8 +63,8 @@ class SessionController {
     await _transport.connect(host, port);
     final FocstimFirmwareVersion firmware = await _readFirmwareVersion();
     _validateFirmwareCompatibility(firmware);
-    final FocstimCapabilities capabilities = await _readCapabilities();
     _firmware = firmware;
+    final FocstimCapabilities capabilities = await _readCapabilities();
     _capabilities = capabilities;
   }
 
@@ -79,9 +83,12 @@ class SessionController {
 
     final FocstimFirmwareVersion firmware = await _readFirmwareVersion();
     _validateFirmwareCompatibility(firmware);
+    // The primer runs in beforeStartSignal and must know the negotiated API.
+    _firmware = firmware;
 
     final FocstimCapabilities capabilities = await _readCapabilities();
     _validateModeSupport(caps: capabilities, outputMode: outputMode);
+    _capabilities = capabilities;
     if (enableImuStreaming) {
       await _startImuStreamingIfSupported(capabilities: capabilities);
     } else {
@@ -100,8 +107,6 @@ class SessionController {
     _sessionRunning = true;
 
     _startWatchdog(onConnectionLost: onConnectionLost);
-    _firmware = firmware;
-    _capabilities = capabilities;
   }
 
   Future<void> stopSignalSession() async {
@@ -143,6 +148,9 @@ class SessionController {
     final fwVersion = fw.hasStm32FirmwareVersion2()
         ? fw.stm32FirmwareVersion2
         : null;
+    final esp32Version = fw.hasEsp32FirmwareVersion()
+        ? fw.esp32FirmwareVersion
+        : null;
     return FocstimFirmwareVersion(
       major: fwVersion?.major ?? 0,
       minor: fwVersion?.minor ?? 0,
@@ -150,6 +158,15 @@ class SessionController {
       branch: fwVersion?.branch ?? 'unknown',
       comment: fwVersion?.comment ?? '',
       board: fw.board.name,
+      esp32Firmware: esp32Version == null
+          ? null
+          : FocstimVersionMetadata(
+              major: esp32Version.major,
+              minor: esp32Version.minor,
+              revision: esp32Version.revision,
+              branch: esp32Version.branch,
+              comment: esp32Version.comment,
+            ),
     );
   }
 
@@ -172,11 +189,14 @@ class SessionController {
       );
     }
 
-    if (version.major != _requiredFirmwareMajor ||
-        version.minor < _requiredFirmwareMinor) {
+    final bool supportedLegacy =
+        version.major == _legacyFirmwareMajor &&
+        version.minor >= _minimumLegacyFirmwareMinor;
+    final bool supportedCurrent = version.major == _currentFirmwareMajor;
+    if (!supportedLegacy && !supportedCurrent) {
       throw FocstimApiException(
         'Incompatible firmware version: v${version.major}.${version.minor}.${version.revision} '
-        '(requires >= $_requiredFirmwareMajor.$_requiredFirmwareMinor.0 on branch $_requiredFirmwareBranch)',
+        '(supported: 1.$_minimumLegacyFirmwareMinor+ and 2.0+ on branch $_requiredFirmwareBranch)',
       );
     }
   }

@@ -41,6 +41,46 @@ void main() {
     expect(commands[8].value, closeTo(-0.75, 1e-12));
   });
 
+  test('maps current three-phase calibration axes and pulse timing', () {
+    final List<HeartbeatAxisCommand> commands = mapper
+        .mapBaseAndCalibrationAxes(
+          amplitudeToSend: 0.7,
+          carrierToSend: 1000.0,
+          effectivePulseHz: 200.0,
+          pulseWidthCycles: 5.0,
+          pulseRiseTimeCycles: 4.0,
+          normalizedPulseIntervalRandom: 0.21,
+          outputMode: OutputModeSelection.threePhase,
+          cal3Neutral: -1.0,
+          cal3Right: 0.25,
+          cal3Center: -0.75,
+          cal4A: -0.1,
+          cal4B: -0.2,
+          cal4C: -0.3,
+          cal4D: -0.4,
+          protocolMode: FocstimProtocolMode.currentV2,
+        );
+
+    expect(commands.length, 10);
+    expect(commands[2].axis, enums.AxisType.AXIS_PULSE_FREQUENCY_HZ);
+    expect(commands[2].value, closeTo(100.0, 1e-12));
+    expect(commands[6].axis, enums.AxisType.AXIS_CALIBRATION_3_A);
+    expect(commands[6].value, closeTo(-0.8823204691936408, 1e-12));
+    expect(commands[7].axis, enums.AxisType.AXIS_CALIBRATION_3_B);
+    expect(commands[7].value, closeTo(-0.19107340085079488, 1e-12));
+    expect(commands[8].axis, enums.AxisType.AXIS_CALIBRATION_3_C);
+    expect(commands[8].value, closeTo(0.0, 1e-12));
+    expect(
+      commands[9].axis,
+      enums.AxisType.AXIS_CALIBRATION_3_REDUCTION_IN_CENTER,
+    );
+    expect(commands[9].value, closeTo(0.15860485835480487, 1e-12));
+    expect(
+      commands.map((HeartbeatAxisCommand command) => command.axis),
+      isNot(contains(enums.AxisType.AXIS_CALIBRATION_3_UP)),
+    );
+  });
+
   test('maps base plus four-phase calibration axes', () {
     final List<HeartbeatAxisCommand> commands = mapper
         .mapBaseAndCalibrationAxes(

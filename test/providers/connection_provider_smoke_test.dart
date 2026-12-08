@@ -12,10 +12,22 @@ import 'package:breadbeats_mobile/models/device_models.dart';
 import 'package:breadbeats_mobile/providers/connection_provider.dart';
 import 'package:breadbeats_mobile/providers/user_settings.dart';
 import 'package:breadbeats_mobile/services/focstim_api_service.dart';
+import 'package:breadbeats_mobile/session/device_runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeFocstimApiService extends FocstimApiService {
+  _FakeFocstimApiService({
+    this.firmwareMajor = 1,
+    this.firmwareMinor = 1,
+    this.firmwareRevision = 0,
+    this.esp32FirmwareVersion,
+  });
+
+  final int firmwareMajor;
+  final int firmwareMinor;
+  final int firmwareRevision;
+  final msg.FirmwareVersion? esp32FirmwareVersion;
   final StreamController<rpc.Notification> _notificationController =
       StreamController<rpc.Notification>.broadcast();
   final StreamController<FocstimConnectionState> _stateController =
@@ -30,6 +42,8 @@ class _FakeFocstimApiService extends FocstimApiService {
   int startSignalCalls = 0;
   int stopSignalCalls = 0;
   int moveAxisCalls = 0;
+  final List<enums.AxisType> sentAxes = <enums.AxisType>[];
+  final Map<enums.AxisType, double> sentAxisValues = <enums.AxisType, double>{};
 
   @override
   Stream<rpc.Notification> get notifications => _notificationController.stream;
@@ -83,12 +97,13 @@ class _FakeFocstimApiService extends FocstimApiService {
     return msg.ResponseFirmwareVersion(
       board: enums.BoardIdentifier.BOARD_UNKNOWN,
       stm32FirmwareVersion2: msg.FirmwareVersion(
-        major: 1,
-        minor: 1,
-        revision: 0,
+        major: firmwareMajor,
+        minor: firmwareMinor,
+        revision: firmwareRevision,
         branch: 'main',
         comment: 'test',
       ),
+      esp32FirmwareVersion: esp32FirmwareVersion,
     );
   }
 
@@ -122,6 +137,8 @@ class _FakeFocstimApiService extends FocstimApiService {
     int? timeoutMs,
   }) async {
     moveAxisCalls += 1;
+    sentAxes.add(axis);
+    sentAxisValues[axis] = value;
     _lastResponseMs = DateTime.now().millisecondsSinceEpoch;
   }
 
@@ -773,6 +790,100 @@ void main() {
         await capture2.disposeFake();
       },
     );
+
+    test('mixed firmware runtimes use independent calibration APIs', () async {
+      final _FakeFocstimApiService initialApi = _FakeFocstimApiService();
+      final List<_FakeFocstimApiService> profileApis =
+          <_FakeFocstimApiService>[];
+      final _FakeCaptureService capture = _FakeCaptureService();
+      final _TestConnectionProvider provider = _TestConnectionProvider(
+        api: initialApi,
+        captureService: capture,
+        apiFactory: () {
+          final int index = profileApis.length;
+          final _FakeFocstimApiService api = _FakeFocstimApiService(
+            firmwareMajor: index == 0 ? 1 : 2,
+            firmwareMinor: index == 0 ? 3 : 0,
+            firmwareRevision: index == 0 ? 2 : 3,
+            esp32FirmwareVersion: index == 0
+                ? msg.FirmwareVersion(
+                    major: 1,
+                    minor: 0,
+                    revision: 0,
+                    branch: 'esp-main',
+                  )
+                : null,
+          );
+          profileApis.add(api);
+          return api;
+        },
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await provider.setOutputMode(OutputModeSelection.threePhase);
+      await provider.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+      await provider.testConnect();
+      await provider.saveDeviceProfile(host: '192.168.1.11', port: 55533);
+      await provider.testConnect();
+
+      final DeviceRuntime runtimeA = provider.runtimeForProfile(
+        '192.168.1.10:55533',
+      )!;
+      final DeviceRuntime runtimeB = provider.runtimeForProfile(
+        '192.168.1.11:55533',
+      )!;
+      expect(runtimeA.protocolMode, FocstimProtocolMode.legacyV1);
+      expect(runtimeB.protocolMode, FocstimProtocolMode.currentV2);
+      expect(runtimeB.firmware?.esp32Firmware, isNull);
+
+      await provider.startSession();
+      expect(profileApis, hasLength(2));
+      expect(
+        profileApis[0].sentAxes,
+        containsAll(<enums.AxisType>[
+          enums.AxisType.AXIS_CALIBRATION_3_UP,
+          enums.AxisType.AXIS_CALIBRATION_3_LEFT,
+          enums.AxisType.AXIS_CALIBRATION_3_CENTER,
+        ]),
+      );
+      expect(
+        profileApis[0].sentAxes,
+        isNot(contains(enums.AxisType.AXIS_CALIBRATION_3_A)),
+      );
+      expect(
+        profileApis[1].sentAxes,
+        containsAll(<enums.AxisType>[
+          enums.AxisType.AXIS_CALIBRATION_3_A,
+          enums.AxisType.AXIS_CALIBRATION_3_B,
+          enums.AxisType.AXIS_CALIBRATION_3_C,
+          enums.AxisType.AXIS_CALIBRATION_3_REDUCTION_IN_CENTER,
+        ]),
+      );
+      expect(
+        profileApis[1].sentAxes,
+        isNot(contains(enums.AxisType.AXIS_CALIBRATION_3_UP)),
+      );
+
+      profileApis[1].sentAxes.clear();
+      provider.setCal3Neutral(-1.0);
+      expect(
+        profileApis[1].sentAxes,
+        containsAll(<enums.AxisType>[
+          enums.AxisType.AXIS_CALIBRATION_3_A,
+          enums.AxisType.AXIS_CALIBRATION_3_B,
+          enums.AxisType.AXIS_CALIBRATION_3_C,
+          enums.AxisType.AXIS_CALIBRATION_3_REDUCTION_IN_CENTER,
+        ]),
+      );
+      expect(
+        profileApis[1].sentAxes,
+        isNot(contains(enums.AxisType.AXIS_CALIBRATION_3_UP)),
+      );
+
+      await provider.stopSession();
+      provider.dispose();
+      await capture.disposeFake();
+    });
 
     test(
       'device profiles load from legacy prefs and update on connect',

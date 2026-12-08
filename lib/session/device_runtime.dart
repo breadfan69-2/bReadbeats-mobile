@@ -41,6 +41,7 @@ class DeviceRuntime {
   bool get sessionRunning => sessionController.sessionRunning;
   FocstimFirmwareVersion? get firmware => sessionController.firmware;
   FocstimCapabilities? get capabilities => sessionController.capabilities;
+  FocstimProtocolMode get protocolMode => sessionController.protocolMode;
   String get imuStreamingStatus => sessionController.imuStreamingStatus;
   int get motionCommandTicks => sessionRuntimeController.motionCommandTicks;
   double get lastAmplitudeAmps => sessionRuntimeController.lastAmplitudeAmps;

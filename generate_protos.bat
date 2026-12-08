@@ -22,7 +22,7 @@ if exist "%LOCAL_PROTOC%" (
   )
 )
 
-dart pub global activate protoc_plugin
+call dart pub global activate protoc_plugin 25.0.0
 if errorlevel 1 (
   echo [ERROR] Failed to activate protoc_plugin.
   exit /b 1

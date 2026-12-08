@@ -65,6 +65,7 @@ class HeartbeatCommandPipelineRequest {
     required this.outputDrive,
     required this.recordMotionOutput,
     required this.amplitudeAmps,
+    this.protocolMode = FocstimProtocolMode.legacyV1,
   });
 
   final double amplitudeToSend;
@@ -120,6 +121,7 @@ class HeartbeatCommandPipelineRequest {
   final double outputDrive;
   final MotionOutputRecorder recordMotionOutput;
   final double amplitudeAmps;
+  final FocstimProtocolMode protocolMode;
 }
 
 class HeartbeatCommandPipelineController {
@@ -180,6 +182,7 @@ class HeartbeatCommandPipelineController {
                   request.updateThreePhaseElectrodeLevels,
               recordCalibrationOutput: request.recordCalibrationOutput,
               nowMs: request.nowMs,
+              protocolMode: request.protocolMode,
             );
 
     if (handledCalibrationOverride) {

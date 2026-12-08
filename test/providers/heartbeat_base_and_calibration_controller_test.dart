@@ -238,6 +238,7 @@ class _FakeHeartbeatAxisCommandMapper extends HeartbeatAxisCommandMapper {
     required double cal4B,
     required double cal4C,
     required double cal4D,
+    FocstimProtocolMode protocolMode = FocstimProtocolMode.legacyV1,
   }) {
     callCount++;
     lastOutputMode = outputMode;

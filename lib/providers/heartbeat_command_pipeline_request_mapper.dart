@@ -54,6 +54,7 @@ class HeartbeatCommandPipelineRequestMapperInput {
     required this.beatResponseCurves,
     required this.onsetBandMapping,
     required this.recordMotionOutput,
+    this.protocolMode = FocstimProtocolMode.legacyV1,
   });
 
   final HeartbeatTickPrecompute precompute;
@@ -97,6 +98,7 @@ class HeartbeatCommandPipelineRequestMapperInput {
   final List<BeatResponseCurve> beatResponseCurves;
   final List<List<AudioBand>> onsetBandMapping;
   final MotionOutputRecorder recordMotionOutput;
+  final FocstimProtocolMode protocolMode;
 }
 
 class HeartbeatCommandPipelineRequestMapper {
@@ -159,6 +161,7 @@ class HeartbeatCommandPipelineRequestMapper {
       outputDrive: input.outputApplyResult.outputDrive,
       recordMotionOutput: input.recordMotionOutput,
       amplitudeAmps: input.outputApplyResult.amplitudeAmps,
+      protocolMode: input.protocolMode,
     );
   }
 }

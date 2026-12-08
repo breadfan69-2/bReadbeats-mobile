@@ -38,6 +38,7 @@ import 'telemetry_state.dart';
 import 'user_settings.dart';
 import '../services/device_profile_store.dart';
 import '../services/focstim_api_service.dart';
+import '../services/focstim_protocol_compatibility.dart';
 
 class ConnectionProvider extends ChangeNotifier {
   ConnectionProvider({
@@ -1411,10 +1412,17 @@ class ConnectionProvider extends ChangeNotifier {
   void _sendCalibrationAxes() {
     if (!_api.isConnected || !sessionRunning) return;
     if (outputMode == OutputModeSelection.threePhase) {
-      // Canonical mapping: A=N (UP), B=L (LEFT), C=R (firmware CENTER axis).
-      _api.moveAxis(enums.AxisType.AXIS_CALIBRATION_3_UP, cal3Neutral, 40);
-      _api.moveAxis(enums.AxisType.AXIS_CALIBRATION_3_LEFT, cal3Right, 40);
-      _api.moveAxis(enums.AxisType.AXIS_CALIBRATION_3_CENTER, cal3Center, 40);
+      final Map<enums.AxisType, double> calibration =
+          FocstimProtocolCompatibility.mapThreePhaseCalibration(
+            protocolMode: _deviceRuntime.protocolMode,
+            neutralDb: cal3Neutral,
+            rightDb: cal3Right,
+            centerDb: cal3Center,
+          );
+      for (final MapEntry<enums.AxisType, double> entry
+          in calibration.entries) {
+        _api.moveAxis(entry.key, entry.value, 40);
+      }
     } else {
       _api.moveAxis(enums.AxisType.AXIS_CALIBRATION_4_A, cal4A, 40);
       _api.moveAxis(enums.AxisType.AXIS_CALIBRATION_4_B, cal4B, 40);
@@ -2235,7 +2243,14 @@ class ConnectionProvider extends ChangeNotifier {
     );
     final double initialCarrierHz = carrierHz.clamp(carrierMinHz, carrierMaxHz);
     if (identical(runtime, _selectedRuntime)) {
-      _heartbeatMotionState.setInitialPulseFrequency(initialPulseHz);
+      _heartbeatMotionState.setInitialPulseFrequency(
+        FocstimProtocolCompatibility.mapPulseFrequency(
+          protocolMode: runtime.protocolMode,
+          requestedHz: initialPulseHz,
+          carrierHz: initialCarrierHz,
+          pulseWidthCycles: pulseWidthCycles,
+        ),
+      );
     }
 
     final (
@@ -2265,6 +2280,7 @@ class ConnectionProvider extends ChangeNotifier {
       cal4B: runtimeCal4B,
       cal4C: runtimeCal4C,
       cal4D: runtimeCal4D,
+      protocolMode: runtime.protocolMode,
     );
   }
 
@@ -2708,6 +2724,7 @@ class ConnectionProvider extends ChangeNotifier {
             cal4B: runtimeCal4B,
             cal4C: runtimeCal4C,
             cal4D: runtimeCal4D,
+            protocolMode: runtime.protocolMode,
             shouldSendAxis: runtime.shouldSendHeartbeatAxis,
             moveAxis: runtime.transport.moveAxis,
             calibrationPattern: runtime.calibrationController.pattern,

@@ -313,6 +313,7 @@ class _FakeHeartbeatBaseAndCalibrationController
     required ThreePhaseCalibrationLevelUpdater updateThreePhaseElectrodeLevels,
     required CalibrationOutputRecorder recordCalibrationOutput,
     required int nowMs,
+    FocstimProtocolMode protocolMode = FocstimProtocolMode.legacyV1,
   }) async {
     callCount++;
     operations.add(Future<void>.value());

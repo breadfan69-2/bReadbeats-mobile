@@ -1,6 +1,7 @@
 import '../audio/motion/four_phase_electrode_mapper.dart';
 import '../generated/protobuf/constants.pbenum.dart' as enums;
 import '../models/device_models.dart';
+import '../services/focstim_protocol_compatibility.dart';
 import 'calibration_pattern_tick_mapper.dart';
 
 class HeartbeatAxisCommand {
@@ -28,6 +29,7 @@ class HeartbeatAxisCommandMapper {
     required double cal4B,
     required double cal4C,
     required double cal4D,
+    FocstimProtocolMode protocolMode = FocstimProtocolMode.legacyV1,
   }) {
     final List<HeartbeatAxisCommand> commands = <HeartbeatAxisCommand>[
       HeartbeatAxisCommand(
@@ -40,7 +42,12 @@ class HeartbeatAxisCommandMapper {
       ),
       HeartbeatAxisCommand(
         axis: enums.AxisType.AXIS_PULSE_FREQUENCY_HZ,
-        value: effectivePulseHz,
+        value: FocstimProtocolCompatibility.mapPulseFrequency(
+          protocolMode: protocolMode,
+          requestedHz: effectivePulseHz,
+          carrierHz: carrierToSend,
+          pulseWidthCycles: pulseWidthCycles,
+        ),
       ),
       HeartbeatAxisCommand(
         axis: enums.AxisType.AXIS_PULSE_WIDTH_IN_CYCLES,
@@ -76,20 +83,19 @@ class HeartbeatAxisCommandMapper {
         ),
       ]);
     } else {
-      commands.addAll(<HeartbeatAxisCommand>[
-        HeartbeatAxisCommand(
-          axis: enums.AxisType.AXIS_CALIBRATION_3_UP,
-          value: cal3Neutral,
+      final Map<enums.AxisType, double> calibration =
+          FocstimProtocolCompatibility.mapThreePhaseCalibration(
+            protocolMode: protocolMode,
+            neutralDb: cal3Neutral,
+            rightDb: cal3Right,
+            centerDb: cal3Center,
+          );
+      commands.addAll(
+        calibration.entries.map(
+          (MapEntry<enums.AxisType, double> entry) =>
+              HeartbeatAxisCommand(axis: entry.key, value: entry.value),
         ),
-        HeartbeatAxisCommand(
-          axis: enums.AxisType.AXIS_CALIBRATION_3_LEFT,
-          value: cal3Right,
-        ),
-        HeartbeatAxisCommand(
-          axis: enums.AxisType.AXIS_CALIBRATION_3_CENTER,
-          value: cal3Center,
-        ),
-      ]);
+      );
     }
 
     return commands;
