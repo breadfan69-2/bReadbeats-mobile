@@ -19,6 +19,9 @@ class ConnectionTile extends StatelessWidget {
       ConnectionProvider,
       ({
         FocstimConnectionState connectionState,
+        FocstimConnectionState selectedConnectionState,
+        int connectedRuntimeCount,
+        int connectingRuntimeCount,
         double telemetryBatterySoc,
         bool telemetryWallPowerPresent,
         double telemetryDeviceVolume,
@@ -26,13 +29,25 @@ class ConnectionTile extends StatelessWidget {
       })
     >(
       selector: (_, ConnectionProvider c) => (
-        connectionState: c.connectionState,
+        connectionState: c.aggregateConnectionState,
+        selectedConnectionState: c.connectionState,
+        connectedRuntimeCount: c.connectedRuntimeCount,
+        connectingRuntimeCount: c.connectingRuntimeCount,
         telemetryBatterySoc: c.telemetryBatterySoc,
         telemetryWallPowerPresent: c.telemetryWallPowerPresent,
         telemetryDeviceVolume: c.telemetryDeviceVolume,
         telemetryDeviceVolumeLocked: c.telemetryDeviceVolumeLocked,
       ),
       builder: (_, data, _) {
+        final bool selectedConnected =
+            data.selectedConnectionState == FocstimConnectionState.connected;
+        final String summaryLabel = _summaryLabel(
+          connectionState: data.connectionState,
+          selectedConnectionState: data.selectedConnectionState,
+          connectedRuntimeCount: data.connectedRuntimeCount,
+          connectingRuntimeCount: data.connectingRuntimeCount,
+        );
+
         return NeumorphicTile(
           depth: 5,
           sunken: data.connectionState != FocstimConnectionState.connected,
@@ -64,7 +79,16 @@ class ConnectionTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              if (data.connectionState == FocstimConnectionState.connected) ...[
+              Text(
+                summaryLabel,
+                style: TextStyle(
+                  color: _connectionColor(data.connectionState),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (selectedConnected) ...[
+                const SizedBox(height: 6),
                 Row(
                   children: <Widget>[
                     BatteryIndicator(
@@ -78,15 +102,7 @@ class ConnectionTile extends StatelessWidget {
                     ),
                   ],
                 ),
-              ] else
-                Text(
-                  _connectionLabel(data.connectionState),
-                  style: TextStyle(
-                    color: _connectionColor(data.connectionState),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+              ],
             ],
           ),
         );
@@ -110,5 +126,32 @@ class ConnectionTile extends StatelessWidget {
       FocstimConnectionState.connected => 'Connected',
       FocstimConnectionState.error => 'Error',
     };
+  }
+
+  static String _summaryLabel({
+    required FocstimConnectionState connectionState,
+    required FocstimConnectionState selectedConnectionState,
+    required int connectedRuntimeCount,
+    required int connectingRuntimeCount,
+  }) {
+    if (connectedRuntimeCount > 0) {
+      if (connectedRuntimeCount == 1 &&
+          selectedConnectionState != FocstimConnectionState.connected) {
+        return '1 connected elsewhere';
+      }
+
+      final String selectedLabel = _connectionLabel(
+        selectedConnectionState,
+      ).toLowerCase();
+      return '$connectedRuntimeCount connected • selected $selectedLabel';
+    }
+
+    if (connectingRuntimeCount > 0) {
+      return connectingRuntimeCount == 1
+          ? '1 device connecting'
+          : '$connectingRuntimeCount devices connecting';
+    }
+
+    return _connectionLabel(connectionState);
   }
 }

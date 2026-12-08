@@ -42,7 +42,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('CONNECTION'), findsOneWidget);
+    expect(find.text('DEVICE'), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
   });
 
@@ -58,7 +58,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Network Security Warning'), findsNothing);
-    expect(find.text('CONNECTION'), findsOneWidget);
+    expect(find.text('DEVICE'), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
   });
 }

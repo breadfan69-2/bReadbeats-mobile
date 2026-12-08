@@ -3,12 +3,15 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/haptics.dart';
+import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
 import '../providers/connection_provider.dart';
+import '../providers/telemetry_state.dart';
 import '../widgets/neumorphic_tile.dart';
 import '../widgets/phase_visualizer.dart';
 import '../widgets/shared_widgets.dart';
+import 'device_screen.dart';
 import 'home_screen.dart';
 
 /// First-launch setup wizard shown once before [HomeScreen].
@@ -38,23 +41,20 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   static const double _patternSpeedUiMin = 0.2;
   static const double _patternSpeedUiMax = 20.0;
 
-  List<double> _impedanceValues(
-    ConnectionProvider connection,
-    bool isFourPhase,
-  ) {
+  List<double> _impedanceValues(TelemetryState telemetry, bool isFourPhase) {
     final List<double> skin = <double>[
-      connection.telemetrySkinResistanceA,
-      connection.telemetrySkinResistanceB,
-      connection.telemetrySkinResistanceC,
-      connection.telemetrySkinResistanceD,
+      telemetry.skinResistanceA,
+      telemetry.skinResistanceB,
+      telemetry.skinResistanceC,
+      telemetry.skinResistanceD,
     ];
     final List<double> output = <double>[
-      connection.telemetryOutputResistanceA,
-      connection.telemetryOutputResistanceB,
-      connection.telemetryOutputResistanceC,
-      connection.telemetryOutputResistanceD,
+      telemetry.outputResistanceA,
+      telemetry.outputResistanceB,
+      telemetry.outputResistanceC,
+      telemetry.outputResistanceD,
     ];
-    final double constant = connection.telemetryOutputResistanceConstant;
+    final double constant = telemetry.outputResistanceConstant;
     final int count = isFourPhase ? 4 : 3;
     return List<double>.generate(count, (int index) {
       final double skinValue = skin[index];
@@ -228,6 +228,12 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
     }
   }
 
+  Future<void> _openDeviceScreen() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const DeviceScreen()));
+  }
+
   // ── Step titles ──
 
   String get _title => switch (_step) {
@@ -380,6 +386,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
   Widget _buildConnectionPage() {
     final ConnectionProvider connection = context.watch<ConnectionProvider>();
+    final List<DeviceProfile> profiles = connection.savedDeviceProfiles;
+    final DeviceProfile? selectedProfile = connection.selectedDeviceProfile;
 
     // Keep text fields in sync when provider changes externally.
     if (!_hostFocusNode.hasFocus && _hostController.text != connection.host) {
@@ -395,9 +403,17 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
       children: <Widget>[
         const Text(
           'Enter the IP address of your FOC-Stim device. '
-          'You can find it in the device\'s WiFi settings.',
+          'You can find it in the device\'s WiFi settings. Saved devices can '
+          'be reused here without retyping the endpoint.',
           style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
         ),
+        if (selectedProfile != null) ...<Widget>[
+          const SizedBox(height: 12),
+          SelectedDeviceBanner(
+            profile: selectedProfile,
+            statusLabel: 'Selected',
+          ),
+        ],
         const SizedBox(height: 20),
         Row(
           children: <Widget>[
@@ -447,6 +463,49 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           width: double.infinity,
           child: _buildTestConnectionButton(connection),
         ),
+        const SizedBox(height: 20),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Saved Devices',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _openDeviceScreen,
+              icon: const Icon(Icons.devices_outlined, size: 18),
+              label: Text(profiles.isEmpty ? 'Add Device' : 'Manage'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          profiles.isEmpty
+              ? 'No saved devices yet. Use Add Device to save more than one endpoint during setup.'
+              : connection.canChangeSelectedDeviceProfile
+              ? 'Tap a saved device to load its IP and port for this setup flow.'
+              : 'Disconnect first to switch to another saved device.',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
+        ),
+        if (profiles.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8),
+          ...profiles.map(
+            (DeviceProfile profile) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _WizardSavedDeviceTile(
+                connection: connection,
+                profile: profile,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -457,9 +516,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
   Widget _buildCalibrationPage() {
     final ConnectionProvider connection = context.watch<ConnectionProvider>();
+    final DeviceProfile? selectedProfile = connection.selectedDeviceProfile;
+    final selectedRuntime = connection.selectedRuntime;
+    final telemetry =
+        selectedRuntime?.telemetryState ?? connection.telemetryState;
     final bool is4 = connection.outputMode == OutputModeSelection.fourPhase;
     final List<String> electrodeLabels = connection.visibleElectrodeLabels;
-    final List<double> impedanceValues = _impedanceValues(connection, is4);
+    final List<double> impedanceValues = _impedanceValues(telemetry, is4);
 
     final Map<CalibrationPattern, String> patternLabels = is4
         ? const <CalibrationPattern, String>{
@@ -478,6 +541,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         ? connection.calibrationPattern
         : CalibrationPattern.none;
     final double speedUiValue = _patternSpeedUiValue(connection);
+    final double cal3A = selectedRuntime?.cal3Neutral ?? connection.cal3A;
+    final double cal3B = selectedRuntime?.cal3Right ?? connection.cal3B;
+    final double cal3C = selectedRuntime?.cal3Center ?? connection.cal3C;
+    final double cal4A = selectedRuntime?.cal4A ?? connection.cal4A;
+    final double cal4B = selectedRuntime?.cal4B ?? connection.cal4B;
+    final double cal4C = selectedRuntime?.cal4C ?? connection.cal4C;
+    final double cal4D = selectedRuntime?.cal4D ?? connection.cal4D;
 
     return CustomScrollView(
       slivers: <Widget>[
@@ -486,6 +556,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Column(
               children: <Widget>[
+                if (selectedProfile != null) ...<Widget>[
+                  SelectedDeviceBanner(
+                    profile: selectedProfile,
+                    statusLabel: 'Editing',
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // ── Phase visualizer ──
                 PhasePositionVisualizer(
                   isFourPhase: is4,
@@ -612,7 +689,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     OutputModeSelection.threePhase) ...<Widget>[
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[0]} (dB)',
-                    value: connection.cal3A,
+                    value: cal3A,
                     min: -6.0,
                     max: 6.0,
                     divisions: 120,
@@ -621,7 +698,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   ),
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[1]} (dB)',
-                    value: connection.cal3B,
+                    value: cal3B,
                     min: -6.0,
                     max: 6.0,
                     divisions: 120,
@@ -630,7 +707,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   ),
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[2]} (dB)',
-                    value: connection.cal3C,
+                    value: cal3C,
                     min: -6.0,
                     max: 0.0,
                     divisions: 60,
@@ -640,7 +717,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 ] else ...<Widget>[
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[0]} (dB)',
-                    value: connection.cal4A,
+                    value: cal4A,
                     min: -6.0,
                     max: 6.0,
                     divisions: 120,
@@ -649,7 +726,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   ),
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[1]} (dB)',
-                    value: connection.cal4B,
+                    value: cal4B,
                     min: -6.0,
                     max: 6.0,
                     divisions: 120,
@@ -658,7 +735,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   ),
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[2]} (dB)',
-                    value: connection.cal4C,
+                    value: cal4C,
                     min: -6.0,
                     max: 6.0,
                     divisions: 120,
@@ -667,7 +744,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   ),
                   LabeledSlider(
                     label: 'Electrode ${electrodeLabels[3]} (dB)',
-                    value: connection.cal4D,
+                    value: cal4D,
                     min: -6.0,
                     max: 6.0,
                     divisions: 120,
@@ -715,12 +792,11 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   minTouchDuration: _sliderMinTouchDuration,
                   onChanged: connection.setTauMicros,
                 ),
-                if (connection.telemetryOutputResistanceConstant >
-                    0.0) ...<Widget>[
+                if (telemetry.outputResistanceConstant > 0.0) ...<Widget>[
                   const Divider(),
                   Text(
                     'Output stage constant: '
-                    '${connection.telemetryOutputResistanceConstant.toStringAsFixed(0)} Ω',
+                    '${telemetry.outputResistanceConstant.toStringAsFixed(0)} Ω',
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -734,6 +810,123 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WizardSavedDeviceTile extends StatelessWidget {
+  const _WizardSavedDeviceTile({
+    required this.connection,
+    required this.profile,
+  });
+
+  final ConnectionProvider connection;
+  final DeviceProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool selected = connection.selectedDeviceProfileId == profile.id;
+    final bool canSelect =
+        selected || connection.canChangeSelectedDeviceProfile;
+    final runtime = connection.runtimeForProfile(profile.id);
+    final bool connected =
+        runtime?.connectionState == FocstimConnectionState.connected;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: canSelect
+          ? () => connection.selectSavedDeviceProfile(profile.id)
+          : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.7)
+                : Colors.white24,
+          ),
+          color: selected
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.08)
+              : Colors.white.withValues(alpha: 0.02),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              size: 18,
+              color: selected
+                  ? Theme.of(context).colorScheme.primary
+                  : Colors.white38,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    profile.displayName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${profile.host}:${profile.port}',
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            if (connected)
+              const _WizardSavedDeviceStatusChip(
+                label: 'Connected',
+                color: Color(0xFF2E933C),
+              )
+            else if (!canSelect)
+              const _WizardSavedDeviceStatusChip(
+                label: 'Busy',
+                color: Color(0xFFF0A202),
+              )
+            else if (selected)
+              _WizardSavedDeviceStatusChip(
+                label: 'Selected',
+                color: Theme.of(context).colorScheme.primary,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WizardSavedDeviceStatusChip extends StatelessWidget {
+  const _WizardSavedDeviceStatusChip({
+    required this.label,
+    required this.color,
+  });
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.40)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }

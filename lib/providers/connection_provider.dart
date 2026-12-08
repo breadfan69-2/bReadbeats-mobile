@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -19,53 +20,35 @@ import '../audio/motion/motion_math.dart';
 import '../audio/motion/onset_motion_engine.dart';
 import '../generated/protobuf/constants.pbenum.dart' as enums;
 import '../generated/protobuf/focstim_rpc.pb.dart' as rpc;
+import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
 import '../models/motion_constants.dart';
 import '../core/haptics.dart';
-import '../session/session_controller.dart';
-import '../session/session_runtime_controller.dart';
+import '../session/device_runtime.dart';
 import '../session/session_start_primer.dart';
 import 'button_state_machine.dart';
 import 'calibration_controller.dart';
 import 'heartbeat_command_pipeline_controller.dart';
 import 'heartbeat_command_pipeline_request_mapper.dart';
-import 'heartbeat_loop_controller.dart';
 import 'heartbeat_orchestrator_output_apply_controller.dart';
 import 'heartbeat_tick_precompute_controller.dart';
 import 'heartbeat_tick_precompute_request_mapper.dart';
 import 'telemetry_state.dart';
 import 'user_settings.dart';
+import '../services/device_profile_store.dart';
 import '../services/focstim_api_service.dart';
 
 class ConnectionProvider extends ChangeNotifier {
   ConnectionProvider({
     FocstimApiService? api,
     AudioCapturePlatformService? captureService,
-  }) : _api = api ?? FocstimApiService(),
+    DeviceProfileStore? deviceProfileStore,
+    FocstimApiService Function()? apiFactory,
+  }) : _deviceProfileStore = deviceProfileStore ?? DeviceProfileStore(),
+       _apiFactory = apiFactory ?? (() => FocstimApiService()),
        _captureController = CaptureController(captureService: captureService) {
-    _sessionController = SessionController(transport: _api);
-
-    _stateSubscription = _api.stateStream.listen((
-      FocstimConnectionState state,
-    ) {
-      final FocstimConnectionState previous = connectionState;
-      _sessionController.markConnectionState(state);
-      notifyListeners();
-
-      // Detect unexpected disconnect (socket error/close) while we thought
-      // we were still connected or actively running a session.
-      if ((state == FocstimConnectionState.disconnected ||
-              state == FocstimConnectionState.error) &&
-          previous == FocstimConnectionState.connected &&
-          sessionRunning) {
-        _handleConnectionLost();
-      }
-    });
-
-    _notificationSubscription = _api.notifications.listen(
-      _handleDeviceNotification,
-    );
+    _selectedRuntime = _createRuntime(transport: api ?? _apiFactory());
 
     _captureSubscription = _captureController.events().listen(
       _handleCaptureEvent,
@@ -73,21 +56,22 @@ class ConnectionProvider extends ChangeNotifier {
     _deferStartupHydration();
   }
 
-  final FocstimApiService _api;
-  late final SessionController _sessionController;
+  final DeviceProfileStore _deviceProfileStore;
+  final FocstimApiService Function() _apiFactory;
+  final Map<String, DeviceRuntime> _deviceRuntimes = <String, DeviceRuntime>{};
+  late DeviceRuntime _selectedRuntime;
   final CaptureController _captureController;
   final AudioCaptureManager _audioCaptureManager = AudioCaptureManager();
   final ElectrodeStateController _electrodeStateController =
       ElectrodeStateController();
-  final SessionRuntimeController _sessionRuntimeController =
-      SessionRuntimeController();
   final SessionStartPrimer _sessionStartPrimer = const SessionStartPrimer();
 
-  StreamSubscription<FocstimConnectionState>? _stateSubscription;
-  StreamSubscription<rpc.Notification>? _notificationSubscription;
+  DeviceRuntime get _deviceRuntime => _selectedRuntime;
+  FocstimApiService get _api => _deviceRuntime.transport;
+
   StreamSubscription<Map<String, dynamic>>? _captureSubscription;
-  final HeartbeatLoopController _heartbeatLoop = HeartbeatLoopController();
   Timer? _calibrationPreviewTimer;
+  DeviceRuntime? _heartbeatDriverRuntime;
   double _lastCalibrationPreviewSec = 0.0;
   bool _isDisposed = false;
 
@@ -128,12 +112,167 @@ class ConnectionProvider extends ChangeNotifier {
   double _manualEffectiveCarrierHz = 0.0;
   double _manualEffectivePulseHz = 0.0;
 
-  FocstimConnectionState get connectionState =>
-      _sessionController.connectionState;
+  FocstimConnectionState get connectionState => _deviceRuntime.connectionState;
   final UserSettings settings = UserSettings();
 
   String host = '192.168.1.50';
   int port = 55533;
+  List<DeviceProfile> _savedDeviceProfiles = <DeviceProfile>[];
+  String? _selectedDeviceProfileId;
+
+  List<DeviceProfile> get savedDeviceProfiles =>
+      List<DeviceProfile>.unmodifiable(_savedDeviceProfiles);
+  String? get selectedDeviceProfileId => _selectedDeviceProfileId;
+  DeviceProfile? get selectedDeviceProfile =>
+      _deviceProfileById(_selectedDeviceProfileId);
+  DeviceRuntime? get selectedRuntime =>
+      runtimeForProfile(_selectedDeviceProfileId);
+  bool get anySessionRunning => _hasAnyRunningSession;
+  int get connectedRuntimeCount => _allKnownRuntimes
+      .where(
+        (DeviceRuntime runtime) =>
+            runtime.connectionState == FocstimConnectionState.connected,
+      )
+      .length;
+  int get connectingRuntimeCount => _allKnownRuntimes
+      .where(
+        (DeviceRuntime runtime) =>
+            runtime.connectionState == FocstimConnectionState.connecting,
+      )
+      .length;
+  int get errorRuntimeCount => _allKnownRuntimes
+      .where(
+        (DeviceRuntime runtime) =>
+            runtime.connectionState == FocstimConnectionState.error,
+      )
+      .length;
+  FocstimConnectionState get aggregateConnectionState {
+    if (connectedRuntimeCount > 0) {
+      return FocstimConnectionState.connected;
+    }
+    if (connectingRuntimeCount > 0) {
+      return FocstimConnectionState.connecting;
+    }
+    if (errorRuntimeCount > 0) {
+      return FocstimConnectionState.error;
+    }
+    return FocstimConnectionState.disconnected;
+  }
+
+  DeviceRuntime? runtimeForProfile(String? profileId) {
+    final String? trimmed = profileId?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return null;
+    }
+    final DeviceProfile? profile = _deviceProfileById(trimmed);
+    if (profile == null) {
+      return null;
+    }
+    return _runtimeForProfile(profile);
+  }
+
+  bool get canChangeSelectedDeviceProfile =>
+      connectionState != FocstimConnectionState.connecting;
+  String? get _userSettingsKeyPrefix => _selectedDeviceProfileId;
+
+  Set<DeviceRuntime> get _allKnownRuntimes => <DeviceRuntime>{
+    _selectedRuntime,
+    ..._deviceRuntimes.values,
+  };
+
+  bool get _hasAnyRunningSession =>
+      _allKnownRuntimes.any((DeviceRuntime runtime) => runtime.sessionRunning);
+
+  List<DeviceRuntime> _runningRuntimes() {
+    return _allKnownRuntimes
+        .where((DeviceRuntime runtime) {
+          return runtime.sessionRunning;
+        })
+        .toList(growable: false);
+  }
+
+  List<DeviceRuntime> _sessionStartTargets() {
+    final LinkedHashSet<DeviceRuntime> runtimes =
+        LinkedHashSet<DeviceRuntime>();
+    runtimes.add(_selectedRuntime);
+    for (final DeviceRuntime runtime in _allKnownRuntimes) {
+      if (identical(runtime, _selectedRuntime)) {
+        continue;
+      }
+      if (runtime.connectionState == FocstimConnectionState.connected) {
+        runtimes.add(runtime);
+      }
+    }
+    return runtimes.toList(growable: false);
+  }
+
+  String _runtimeHost(DeviceRuntime runtime) {
+    return runtime.profile?.host ?? host;
+  }
+
+  int _runtimePort(DeviceRuntime runtime) {
+    return runtime.profile?.port ?? port;
+  }
+
+  void _syncRuntimeCalibrationFromSettings(
+    DeviceRuntime runtime,
+    UserSettings calibrationSettings,
+  ) {
+    runtime.updateCalibrationValues(
+      cal3Neutral: calibrationSettings.cal3Neutral,
+      cal3Right: calibrationSettings.cal3Right,
+      cal3Center: calibrationSettings.cal3Center,
+      cal4A: calibrationSettings.cal4A,
+      cal4B: calibrationSettings.cal4B,
+      cal4C: calibrationSettings.cal4C,
+      cal4D: calibrationSettings.cal4D,
+    );
+  }
+
+  Future<UserSettings> _loadCalibrationSettingsForRuntime(
+    DeviceRuntime runtime,
+    SharedPreferences prefs,
+  ) async {
+    if (identical(runtime, _selectedRuntime)) {
+      final UserSettings calibrationSettings = UserSettings();
+      calibrationSettings.cal3Neutral = settings.cal3Neutral;
+      calibrationSettings.cal3Right = settings.cal3Right;
+      calibrationSettings.cal3Center = settings.cal3Center;
+      calibrationSettings.cal4A = settings.cal4A;
+      calibrationSettings.cal4B = settings.cal4B;
+      calibrationSettings.cal4C = settings.cal4C;
+      calibrationSettings.cal4D = settings.cal4D;
+      return calibrationSettings;
+    }
+
+    final UserSettings calibrationSettings = UserSettings();
+    calibrationSettings.restoreFromPreferences(
+      prefs,
+      keyPrefix: runtime.profile?.id,
+    );
+    return calibrationSettings;
+  }
+
+  (
+    double cal3Neutral,
+    double cal3Right,
+    double cal3Center,
+    double cal4A,
+    double cal4B,
+    double cal4C,
+    double cal4D,
+  )
+  _runtimeCalibrationValues(DeviceRuntime runtime) {
+    return (
+      runtime.cal3Neutral,
+      runtime.cal3Right,
+      runtime.cal3Center,
+      runtime.cal4A,
+      runtime.cal4B,
+      runtime.cal4C,
+      runtime.cal4D,
+    );
+  }
 
   final HeartbeatCommandPipelineController _heartbeatCommandPipelineController =
       const HeartbeatCommandPipelineController();
@@ -146,14 +285,16 @@ class ConnectionProvider extends ChangeNotifier {
   final HeartbeatOrchestratorOutputApplyController
   _heartbeatOrchestratorOutputApplyController =
       const HeartbeatOrchestratorOutputApplyController();
-  final CalibrationController _calibrationController = CalibrationController();
   final HeartbeatTickPrecomputeController _heartbeatTickPrecomputeController =
       const HeartbeatTickPrecomputeController();
+
+  CalibrationController get _calibrationController =>
+      _deviceRuntime.calibrationController;
 
   CalibrationPattern get calibrationPattern => _calibrationController.pattern;
   double get calibrationPatternSpeed => _calibrationController.patternSpeedRps;
 
-  bool get sessionRunning => _sessionController.sessionRunning;
+  bool get sessionRunning => _deviceRuntime.sessionRunning;
   double get liveAudioLevel => _audioCaptureManager.liveAudioLevel;
   int get pcmFrameCount => _audioCaptureManager.pcmFrameCount;
   int get pcmSampleRate => _audioCaptureManager.pcmSampleRate;
@@ -168,8 +309,8 @@ class ConnectionProvider extends ChangeNotifier {
   double get liveBeat => _audioCaptureManager.liveBeat;
   double get liveDb => _audioCaptureManager.liveDb;
   bool get liveGateOpen => _audioCaptureManager.liveGateOpen;
-  int get motionCommandTicks => _sessionRuntimeController.motionCommandTicks;
-  double get lastAmplitudeAmps => _sessionRuntimeController.lastAmplitudeAmps;
+  int get motionCommandTicks => _deviceRuntime.motionCommandTicks;
+  double get lastAmplitudeAmps => _deviceRuntime.lastAmplitudeAmps;
   double get electrode1Level => _electrodeStateController.electrode1Level;
   double get electrode2Level => _electrodeStateController.electrode2Level;
   double get electrode3Level => _electrodeStateController.electrode3Level;
@@ -182,11 +323,11 @@ class ConnectionProvider extends ChangeNotifier {
   // Device-side telemetry snapshot decoded from RPC notifications.
   static const int totalTelemetryCategories =
       TelemetryState.totalTelemetryCategories;
-  final TelemetryState telemetryState = TelemetryState();
+  TelemetryState get telemetryState => _deviceRuntime.telemetryState;
 
   String? lastError;
-  FocstimFirmwareVersion? get firmware => _sessionController.firmware;
-  FocstimCapabilities? get capabilities => _sessionController.capabilities;
+  FocstimFirmwareVersion? get firmware => _deviceRuntime.firmware;
+  FocstimCapabilities? get capabilities => _deviceRuntime.capabilities;
 
   SharedPreferences? _prefs;
   String? _savedCapturePackage;
@@ -211,7 +352,8 @@ class ConnectionProvider extends ChangeNotifier {
   final GateChain _gateChain = GateChain();
 
   // Hardware button long-press soft stop (keep session running).
-  final ButtonStateMachine _buttonStateMachine = ButtonStateMachine();
+  ButtonStateMachine get _buttonStateMachine =>
+      _deviceRuntime.buttonStateMachine;
 
   List<String> hostHistory = <String>[];
   // Canonical 3-phase electrode naming:
@@ -286,8 +428,7 @@ class ConnectionProvider extends ChangeNotifier {
       telemetryState.categoryCountEntries;
   int get telemetryImuNotificationCount =>
       telemetryState.categoryCounts['lsm6dsox'] ?? 0;
-  String get telemetryImuStreamingStatus =>
-      _sessionController.imuStreamingStatus;
+  String get telemetryImuStreamingStatus => _deviceRuntime.imuStreamingStatus;
   String get telemetryImuCapabilityStatus {
     final FocstimCapabilities? caps = capabilities;
     if (caps == null) {
@@ -759,7 +900,7 @@ class ConnectionProvider extends ChangeNotifier {
       : _electrodeStateController.threePhaseElectrodeLevels;
 
   bool get audioMotionActive {
-    return _sessionRuntimeController.isAudioMotionActive(
+    return _deviceRuntime.isAudioMotionActive(
       nowMs: DateTime.now().millisecondsSinceEpoch,
       sessionRunning: sessionRunning,
       captureRunning: captureRunning,
@@ -782,6 +923,97 @@ class ConnectionProvider extends ChangeNotifier {
     final int? parsed = int.tryParse(value.trim());
     if (parsed != null && parsed > 0 && parsed <= 65535) {
       port = parsed;
+    }
+  }
+
+  Future<void> selectSavedDeviceProfile(String profileId) async {
+    final DeviceProfile? profile = _deviceProfileById(profileId);
+    if (profile == null || profile.id == _selectedDeviceProfileId) {
+      return;
+    }
+    if (!canChangeSelectedDeviceProfile) {
+      return;
+    }
+
+    final SharedPreferences prefs = await _getPrefs();
+    await _persistUserSettings(immediate: true, sharedPreferences: prefs);
+    final DeviceProfileStoreSnapshot snapshot = await _deviceProfileStore
+        .setSelectedProfileId(profile.id, prefs: prefs);
+    bool changed = await _applyDeviceProfileSnapshot(
+      snapshot,
+      syncConnectionEndpoint: true,
+    );
+    changed =
+        await _restoreSettingsForCurrentSelection(
+          prefs: prefs,
+          persistFallbackToScoped: true,
+        ) ||
+        changed;
+    if (changed) {
+      Haptics.selection();
+      notifyListeners();
+    }
+  }
+
+  Future<void> saveDeviceProfile({
+    required String host,
+    required int port,
+    String? label,
+    bool select = true,
+  }) async {
+    final DeviceProfile profile = DeviceProfile.create(
+      host: host,
+      port: port,
+      label: label,
+    );
+    final SharedPreferences prefs = await _getPrefs();
+    final bool shouldSelect = select && canChangeSelectedDeviceProfile;
+    if (shouldSelect && _selectedDeviceProfileId != profile.id) {
+      await _persistUserSettings(immediate: true, sharedPreferences: prefs);
+    }
+    final DeviceProfileStoreSnapshot snapshot = await _deviceProfileStore
+        .upsertProfile(profile, select: shouldSelect, prefs: prefs);
+    bool changed = await _applyDeviceProfileSnapshot(
+      snapshot,
+      syncConnectionEndpoint: shouldSelect,
+    );
+    if (shouldSelect) {
+      changed =
+          await _restoreSettingsForCurrentSelection(
+            prefs: prefs,
+            persistFallbackToScoped: true,
+          ) ||
+          changed;
+    }
+    await _addHostToHistory(profile.host);
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  Future<void> saveCurrentDeviceProfile({String? label, bool select = true}) {
+    return saveDeviceProfile(
+      host: host,
+      port: port,
+      label: label,
+      select: select,
+    );
+  }
+
+  Future<void> deleteDeviceProfile(String profileId) async {
+    final DeviceRuntime? runtime = runtimeForProfile(profileId);
+    if (runtime != null && runtime.sessionRunning) {
+      await stopSession();
+    } else if (runtime != null &&
+        runtime.connectionState == FocstimConnectionState.connected) {
+      await runtime.disconnect();
+    }
+    final SharedPreferences prefs = await _getPrefs();
+    final DeviceProfileStoreSnapshot snapshot = await _deviceProfileStore
+        .removeProfile(profileId, prefs: prefs);
+    final bool changed = await _applyDeviceProfileSnapshot(snapshot);
+    if (changed) {
+      notifyListeners();
     }
   }
 
@@ -900,7 +1132,7 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   void _syncManualDisplayWhenDriversStopped() {
-    if (_heartbeatLoop.running || _calibrationPreviewTimer != null) {
+    if (_deviceRuntime.heartbeatRunning || _calibrationPreviewTimer != null) {
       return;
     }
 
@@ -1116,6 +1348,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal3Neutral(double value) {
     cal3Neutral = value.clamp(-6.0, 6.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1123,6 +1356,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal3Right(double value) {
     cal3Right = value.clamp(-6.0, 6.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1130,6 +1364,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal3Center(double value) {
     cal3Center = value.clamp(-6.0, 0.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1143,6 +1378,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal4A(double value) {
     cal4A = value.clamp(-6.0, 6.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1150,6 +1386,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal4B(double value) {
     cal4B = value.clamp(-6.0, 6.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1157,6 +1394,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal4C(double value) {
     cal4C = value.clamp(-6.0, 6.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1164,6 +1402,7 @@ class ConnectionProvider extends ChangeNotifier {
 
   void setCal4D(double value) {
     cal4D = value.clamp(-6.0, 6.0);
+    _syncRuntimeCalibrationFromSettings(_selectedRuntime, settings);
     _sendCalibrationAxes();
     unawaited(_persistUserSettings());
     notifyListeners();
@@ -1386,22 +1625,34 @@ class ConnectionProvider extends ChangeNotifier {
 
       bool shouldNotify = false;
 
-      final String? savedHost = prefs.getString(UserSettings.prefsHostKey);
-      if (savedHost != null && savedHost.trim().isNotEmpty) {
-        final String normalizedHost = savedHost.trim();
-        if (normalizedHost != host) {
-          host = normalizedHost;
+      final DeviceProfileStoreSnapshot profileSnapshot =
+          await _deviceProfileStore.load(prefs: prefs);
+      shouldNotify =
+          await _applyDeviceProfileSnapshot(
+            profileSnapshot,
+            syncConnectionEndpoint: true,
+            preferSelectedRuntime: true,
+          ) ||
+          shouldNotify;
+
+      if (profileSnapshot.selectedProfile == null) {
+        final String? savedHost = prefs.getString(UserSettings.prefsHostKey);
+        if (savedHost != null && savedHost.trim().isNotEmpty) {
+          final String normalizedHost = savedHost.trim();
+          if (normalizedHost != host) {
+            host = normalizedHost;
+            shouldNotify = true;
+          }
+        }
+
+        final int? savedPort = prefs.getInt(UserSettings.prefsPortKey);
+        if (savedPort != null &&
+            savedPort > 0 &&
+            savedPort <= 65535 &&
+            savedPort != port) {
+          port = savedPort;
           shouldNotify = true;
         }
-      }
-
-      final int? savedPort = prefs.getInt(UserSettings.prefsPortKey);
-      if (savedPort != null &&
-          savedPort > 0 &&
-          savedPort <= 65535 &&
-          savedPort != port) {
-        port = savedPort;
-        shouldNotify = true;
       }
 
       final List<String>? savedHistory = prefs.getStringList(
@@ -1450,9 +1701,16 @@ class ConnectionProvider extends ChangeNotifier {
         shouldNotify = true;
       }
 
+      shouldNotify =
+          await _restoreSettingsForCurrentSelection(
+            prefs: prefs,
+            persistFallbackToScoped: profileSnapshot.selectedProfile != null,
+          ) ||
+          shouldNotify;
+
       if (_enforcePulseGeometryConstraint()) {
         shouldNotify = true;
-        unawaited(_persistUserSettings());
+        await _persistUserSettings(immediate: true, sharedPreferences: prefs);
       }
 
       if (shouldNotify) {
@@ -1500,8 +1758,20 @@ class ConnectionProvider extends ChangeNotifier {
   Future<void> _persistConnectionSettings() async {
     try {
       final SharedPreferences prefs = await _getPrefs();
-      await prefs.setString(UserSettings.prefsHostKey, host.trim());
+      final String normalizedHost = host.trim();
+      await prefs.setString(UserSettings.prefsHostKey, normalizedHost);
       await prefs.setInt(UserSettings.prefsPortKey, port);
+      if (normalizedHost.isNotEmpty) {
+        final DeviceProfileStoreSnapshot snapshot = await _deviceProfileStore
+            .upsertProfile(
+              DeviceProfile.create(host: normalizedHost, port: port),
+              prefs: prefs,
+            );
+        await _applyDeviceProfileSnapshot(
+          snapshot,
+          preferSelectedRuntime: true,
+        );
+      }
     } catch (error, stackTrace) {
       debugPrint(
         '[ConnectionProvider] Failed to persist connection settings: '
@@ -1566,8 +1836,216 @@ class ConnectionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistUserSettings() async {
-    settings.schedulePersist(sharedPreferences: _prefs);
+  DeviceProfile? _deviceProfileById(String? profileId) {
+    final String? trimmed = profileId?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return null;
+    }
+    for (final DeviceProfile profile in _savedDeviceProfiles) {
+      if (profile.id == trimmed) {
+        return profile;
+      }
+    }
+    return null;
+  }
+
+  DeviceRuntime _createRuntime({
+    DeviceProfile? profile,
+    FocstimApiService? transport,
+  }) {
+    final DeviceRuntime runtime = DeviceRuntime(
+      transport: transport ?? _apiFactory(),
+      profile: profile,
+    );
+    _bindRuntimeStreams(runtime);
+    return runtime;
+  }
+
+  DeviceRuntime _runtimeForProfile(DeviceProfile profile) {
+    return _deviceRuntimes.putIfAbsent(
+      profile.id,
+      () => _createRuntime(profile: profile),
+    )..updateProfile(profile);
+  }
+
+  void _bindRuntimeStreams(DeviceRuntime runtime) {
+    runtime.bindTransportStreams(
+      onStateChanged:
+          (FocstimConnectionState state, FocstimConnectionState previous) {
+            notifyListeners();
+
+            if ((state == FocstimConnectionState.disconnected ||
+                    state == FocstimConnectionState.error) &&
+                previous == FocstimConnectionState.connected &&
+                runtime.sessionRunning) {
+              _handleConnectionLost(runtime);
+            }
+          },
+      onNotification: (rpc.Notification notification) {
+        _handleDeviceNotification(runtime, notification);
+      },
+    );
+  }
+
+  Future<void> _switchSelectedRuntime(DeviceRuntime nextRuntime) async {
+    if (identical(nextRuntime, _selectedRuntime)) {
+      return;
+    }
+    final DeviceRuntime previousRuntime = _selectedRuntime;
+    _selectedRuntime = nextRuntime;
+    if (!_deviceRuntimes.values.any(
+      (DeviceRuntime runtime) => identical(runtime, previousRuntime),
+    )) {
+      await previousRuntime.cancelTransportStreams();
+      await previousRuntime.disconnect();
+      previousRuntime.dispose();
+      await previousRuntime.transport.dispose();
+    }
+  }
+
+  Future<void> _syncRuntimeRegistry(
+    DeviceProfileStoreSnapshot snapshot, {
+    bool preferSelectedRuntime = false,
+  }) async {
+    final Set<String> nextProfileIds = snapshot.profiles
+        .map((DeviceProfile profile) => profile.id)
+        .toSet();
+
+    final List<MapEntry<String, DeviceRuntime>> staleEntries = _deviceRuntimes
+        .entries
+        .where((MapEntry<String, DeviceRuntime> entry) {
+          return !nextProfileIds.contains(entry.key);
+        })
+        .toList(growable: false);
+
+    for (final MapEntry<String, DeviceRuntime> entry in staleEntries) {
+      _deviceRuntimes.remove(entry.key);
+      if (identical(entry.value, _selectedRuntime)) {
+        continue;
+      }
+      await entry.value.cancelTransportStreams();
+      await entry.value.disconnect();
+      entry.value.dispose();
+      await entry.value.transport.dispose();
+    }
+
+    final DeviceProfile? selectedProfile = snapshot.selectedProfile;
+    if (preferSelectedRuntime && selectedProfile != null) {
+      final DeviceProfile? previousProfile = _selectedRuntime.profile;
+      final DeviceRuntime? mappedRuntime = _deviceRuntimes[selectedProfile.id];
+      if (mappedRuntime == null || identical(mappedRuntime, _selectedRuntime)) {
+        if (previousProfile != null &&
+            previousProfile.id != selectedProfile.id &&
+            identical(_deviceRuntimes[previousProfile.id], _selectedRuntime)) {
+          _deviceRuntimes.remove(previousProfile.id);
+          if (nextProfileIds.contains(previousProfile.id)) {
+            _deviceRuntimes.putIfAbsent(
+              previousProfile.id,
+              () => _createRuntime(profile: previousProfile),
+            );
+          }
+        }
+        _selectedRuntime.updateProfile(selectedProfile);
+        _deviceRuntimes[selectedProfile.id] = _selectedRuntime;
+      }
+    }
+
+    for (final DeviceProfile profile in snapshot.profiles) {
+      final DeviceRuntime runtime = _deviceRuntimes.putIfAbsent(
+        profile.id,
+        () => _createRuntime(profile: profile),
+      );
+      runtime.updateProfile(profile);
+    }
+
+    if (selectedProfile != null) {
+      final DeviceRuntime selectedRuntime = _runtimeForProfile(selectedProfile);
+      if (!identical(selectedRuntime, _selectedRuntime)) {
+        await _switchSelectedRuntime(selectedRuntime);
+      }
+    } else {
+      _selectedRuntime.updateProfile(null);
+    }
+  }
+
+  Future<bool> _applyDeviceProfileSnapshot(
+    DeviceProfileStoreSnapshot snapshot, {
+    bool syncConnectionEndpoint = false,
+    bool preferSelectedRuntime = false,
+  }) async {
+    bool changed = false;
+    if (!listEquals(_savedDeviceProfiles, snapshot.profiles)) {
+      _savedDeviceProfiles = List<DeviceProfile>.from(
+        snapshot.profiles,
+        growable: false,
+      );
+      changed = true;
+    }
+    if (_selectedDeviceProfileId != snapshot.selectedProfileId) {
+      _selectedDeviceProfileId = snapshot.selectedProfileId;
+      changed = true;
+    }
+    await _syncRuntimeRegistry(
+      snapshot,
+      preferSelectedRuntime: preferSelectedRuntime,
+    );
+    if (syncConnectionEndpoint) {
+      final DeviceProfile? selectedProfile = snapshot.selectedProfile;
+      if (selectedProfile != null) {
+        if (host != selectedProfile.host) {
+          host = selectedProfile.host;
+          changed = true;
+        }
+        if (port != selectedProfile.port) {
+          port = selectedProfile.port;
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
+  Future<void> _persistUserSettings({
+    bool immediate = false,
+    SharedPreferences? sharedPreferences,
+    String? keyPrefixOverride,
+  }) async {
+    final String? keyPrefix = keyPrefixOverride ?? _userSettingsKeyPrefix;
+    if (immediate) {
+      await settings.persistNow(
+        sharedPreferences: sharedPreferences ?? _prefs,
+        keyPrefix: keyPrefix,
+      );
+      return;
+    }
+    settings.schedulePersist(
+      sharedPreferences: sharedPreferences ?? _prefs,
+      keyPrefix: keyPrefix,
+    );
+  }
+
+  Future<bool> _restoreSettingsForCurrentSelection({
+    required SharedPreferences prefs,
+    bool persistFallbackToScoped = false,
+  }) async {
+    settings.resetToDefaults();
+
+    final String? keyPrefix = _userSettingsKeyPrefix;
+    bool changed = false;
+    if (keyPrefix != null &&
+        settings.hasPersistedPreferences(prefs, keyPrefix: keyPrefix)) {
+      changed = settings.restoreFromPreferences(prefs, keyPrefix: keyPrefix);
+    } else if (settings.hasPersistedPreferences(prefs)) {
+      changed = settings.restoreFromPreferences(prefs);
+      if (keyPrefix != null && persistFallbackToScoped) {
+        await _persistUserSettings(
+          immediate: true,
+          sharedPreferences: prefs,
+          keyPrefixOverride: keyPrefix,
+        );
+      }
+    }
+    return changed;
   }
 
   Future<void> refreshCaptureApps() async {
@@ -1706,7 +2184,7 @@ class ConnectionProvider extends ChangeNotifier {
       lastError = null;
       await _persistConnectionSettings();
       await _addHostToHistory(host.trim());
-      await _sessionController.connectOnly(host, port);
+      await _deviceRuntime.connectOnly(host: host, port: port);
       Haptics.light();
       notifyListeners();
     } catch (error) {
@@ -1718,7 +2196,14 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    await stopSession(emitHaptic: false);
+    if (_deviceRuntime.sessionRunning) {
+      await stopSession(emitHaptic: false);
+    } else {
+      _deviceRuntime.stopWatchdog();
+      _deviceRuntime.resetButtonState(resetMute: true);
+      _deviceRuntime.markSessionRunning(false);
+      await _deviceRuntime.disconnect();
+    }
     Haptics.disconnectDouble();
   }
 
@@ -1728,15 +2213,17 @@ class ConnectionProvider extends ChangeNotifier {
     );
   }
 
-  double _startupRampAt(double nowSec) {
-    return _sessionRuntimeController.startupRampAt(
+  double _startupRampAt(DeviceRuntime runtime, double nowSec) {
+    return runtime.startupRampAt(
       nowSec: nowSec,
       startupRampDurationSec: _startupRampDurationSec,
     );
   }
 
-  Future<void> _primeSessionParametersForStart() async {
-    if (!_api.isConnected) {
+  Future<void> _primeSessionParametersForStart({
+    required DeviceRuntime runtime,
+  }) async {
+    if (!runtime.transport.isConnected) {
       return;
     }
 
@@ -1747,23 +2234,37 @@ class ConnectionProvider extends ChangeNotifier {
       pulseMaxHz: pulseMaxHz,
     );
     final double initialCarrierHz = carrierHz.clamp(carrierMinHz, carrierMaxHz);
-    _heartbeatMotionState.setInitialPulseFrequency(initialPulseHz);
+    if (identical(runtime, _selectedRuntime)) {
+      _heartbeatMotionState.setInitialPulseFrequency(initialPulseHz);
+    }
+
+    final (
+      double runtimeCal3Neutral,
+      double runtimeCal3Right,
+      double runtimeCal3Center,
+      double runtimeCal4A,
+      double runtimeCal4B,
+      double runtimeCal4C,
+      double runtimeCal4D,
+    ) = _runtimeCalibrationValues(
+      runtime,
+    );
 
     await _sessionStartPrimer.primeAxes(
-      moveAxis: _api.moveAxis,
+      moveAxis: runtime.transport.moveAxis,
       outputMode: outputMode,
       initialCarrierHz: initialCarrierHz,
       initialPulseHz: initialPulseHz,
       pulseWidthCycles: pulseWidthCycles,
       pulseRiseTimeCycles: pulseRiseTimeCycles,
       normalizedPulseIntervalRandom: _normalizedPulseIntervalRandom(),
-      cal3Neutral: cal3Neutral,
-      cal3Right: cal3Right,
-      cal3Center: cal3Center,
-      cal4A: cal4A,
-      cal4B: cal4B,
-      cal4C: cal4C,
-      cal4D: cal4D,
+      cal3Neutral: runtimeCal3Neutral,
+      cal3Right: runtimeCal3Right,
+      cal3Center: runtimeCal3Center,
+      cal4A: runtimeCal4A,
+      cal4B: runtimeCal4B,
+      cal4C: runtimeCal4C,
+      cal4D: runtimeCal4D,
     );
   }
 
@@ -1778,30 +2279,46 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   Future<void> _startSessionInternal({required bool enableAudioCapture}) async {
-    _sessionRuntimeController.beginSession();
+    final SharedPreferences prefs = await _getPrefs();
+    final List<DeviceRuntime> targetRuntimes = _sessionStartTargets();
+    final List<DeviceRuntime> startedRuntimes = <DeviceRuntime>[];
+    bool sharedBeforeStartCompleted = false;
+
+    for (final DeviceRuntime runtime in targetRuntimes) {
+      final UserSettings calibrationSettings =
+          await _loadCalibrationSettingsForRuntime(runtime, prefs);
+      _syncRuntimeCalibrationFromSettings(runtime, calibrationSettings);
+      runtime.beginSession();
+      runtime.resetTelemetry();
+    }
 
     try {
-      _resetTelemetry();
-      await _sessionController.prepareAndStartSignal(
-        host: host,
-        port: port,
-        outputMode: outputMode,
-        enableImuStreaming: imuStreamingEnabled,
-        beforeStartSignal: () async {
-          await _persistConnectionSettings();
-          await _addHostToHistory(host.trim());
-          if (enableAudioCapture) {
-            await startAudioCapture(emitHaptic: false);
-          }
+      for (final DeviceRuntime runtime in targetRuntimes) {
+        await runtime.prepareAndStartSignal(
+          host: _runtimeHost(runtime),
+          port: _runtimePort(runtime),
+          outputMode: outputMode,
+          enableImuStreaming: imuStreamingEnabled,
+          beforeStartSignal: () async {
+            if (!sharedBeforeStartCompleted) {
+              await _persistConnectionSettings();
+              if (enableAudioCapture) {
+                await startAudioCapture(emitHaptic: false);
+              }
+              sharedBeforeStartCompleted = true;
+            }
+            await _addHostToHistory(_runtimeHost(runtime).trim());
+            await _primeSessionParametersForStart(runtime: runtime);
+          },
+          onConnectionLost: () {
+            _handleConnectionLost(runtime);
+          },
+        );
+        runtime.resetButtonState(resetMute: true);
+        runtime.markSessionRunning(true);
+        startedRuntimes.add(runtime);
+      }
 
-          // Match desktop startup semantics: prime axis/calibration values
-          // before enabling signal generation.
-          await _primeSessionParametersForStart();
-        },
-        onConnectionLost: _handleConnectionLost,
-      );
-
-      _resetButtonHoldState(resetMute: true);
       _adaptiveLead = AdaptiveLead(
         baseLead: latencyCompensationMs,
         correctionGain: adaptiveLeadCorrectionGain,
@@ -1812,22 +2329,33 @@ class ConnectionProvider extends ChangeNotifier {
       _committedCadenceHint = 2;
       _learningLastGateOpen = false;
       await _learningAdapter.loadFromAsset(_learningModelAssetPath);
-      _sessionController.markSessionRunning(true);
+      _heartbeatDriverRuntime = _selectedRuntime;
       Haptics.medium();
       lastError = null;
       _startHeartbeat();
       notifyListeners();
     } catch (error) {
-      _sessionRuntimeController.clearSessionClock();
-      _resetButtonHoldState(resetMute: true);
-      _sessionController.resetImuState();
-      _sessionController.markSessionRunning(false);
+      _heartbeatDriverRuntime?.stopHeartbeat();
+      _heartbeatDriverRuntime = null;
+
+      for (final DeviceRuntime runtime in targetRuntimes) {
+        runtime.clearSessionClock();
+        runtime.resetButtonState(resetMute: true);
+        runtime.resetImuState();
+        runtime.markSessionRunning(false);
+        runtime.resetMotionActivity();
+      }
       _calibrationController.setPattern(CalibrationPattern.none);
       _stopCalibrationPreview();
       if (enableAudioCapture) {
         await stopAudioCapture(emitHaptic: false);
       }
-      await _sessionController.disconnect();
+      for (final DeviceRuntime runtime in startedRuntimes) {
+        await runtime.stopSignalSession().catchError((_) {});
+      }
+      for (final DeviceRuntime runtime in targetRuntimes) {
+        await runtime.disconnect().catchError((_) {});
+      }
       Haptics.errorDouble();
       lastError = error.toString();
       notifyListeners();
@@ -1836,21 +2364,32 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   Future<void> stopSession({bool emitHaptic = true}) async {
-    final bool wasRunning = sessionRunning;
-    _heartbeatLoop.stop();
-    _sessionRuntimeController.clearSessionClock();
-    _sessionController.stopWatchdog();
-    _resetButtonHoldState(resetMute: true);
+    final List<DeviceRuntime> runningRuntimes = _runningRuntimes();
+    final bool wasRunning = runningRuntimes.isNotEmpty;
+    _heartbeatDriverRuntime?.stopHeartbeat();
+    _heartbeatDriverRuntime = null;
+
+    for (final DeviceRuntime runtime in runningRuntimes) {
+      runtime.clearSessionClock();
+      runtime.stopWatchdog();
+      runtime.resetButtonState(resetMute: true);
+      runtime.markSessionRunning(false);
+      runtime.calibrationController.setPattern(CalibrationPattern.none);
+      runtime.resetMotionActivity();
+    }
+
     await stopAudioCapture(emitHaptic: false);
-    _sessionController.markSessionRunning(false);
     _calibrationController.setPattern(CalibrationPattern.none);
     _stopCalibrationPreview();
     _resetElectrodeLevels();
-    _sessionRuntimeController.resetMotionActivity();
     notifyListeners();
 
     try {
-      await _sessionController.stopSignalSession();
+      await Future.wait(
+        runningRuntimes.map((DeviceRuntime runtime) {
+          return runtime.stopSignalSession();
+        }),
+      );
       lastError = null;
     } catch (error) {
       lastError = error.toString();
@@ -1861,53 +2400,69 @@ class ConnectionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _handleConnectionLost() {
-    // --- Fail-closed: stop everything locally (no RPCs — device is gone). ---
-    _heartbeatLoop.stop();
-    _sessionRuntimeController.clearSessionClock();
-    _sessionController.handleConnectionLost();
-    _resetButtonHoldState(resetMute: true);
-    _sessionController.markSessionRunning(false);
-    unawaited(stopAudioCapture(emitHaptic: false));
-    _sessionRuntimeController.resetMotionActivity();
+  void _handleConnectionLost(DeviceRuntime runtime) {
+    final bool wasSelected = identical(runtime, _selectedRuntime);
 
-    // Force the TCP socket closed so the API service resets cleanly.
-    unawaited(_sessionController.disconnect());
+    runtime.clearSessionClock();
+    runtime.handleConnectionLost();
+    runtime.resetButtonState(resetMute: true);
+    runtime.markSessionRunning(false);
+    runtime.resetMotionActivity();
+    unawaited(runtime.disconnect());
 
-    // Reset calibration pattern — device is gone.
-    _calibrationController.setPattern(CalibrationPattern.none);
-    _stopCalibrationPreview();
-    _resetElectrodeLevels();
+    if (identical(runtime, _heartbeatDriverRuntime)) {
+      runtime.stopHeartbeat();
+      final List<DeviceRuntime> remainingRunning = _runningRuntimes();
+      if (remainingRunning.isEmpty) {
+        _heartbeatDriverRuntime = null;
+        unawaited(stopAudioCapture(emitHaptic: false));
+      } else {
+        _heartbeatDriverRuntime = remainingRunning.first;
+        _startHeartbeat();
+      }
+    }
+
+    if (wasSelected) {
+      _calibrationController.setPattern(CalibrationPattern.none);
+      _stopCalibrationPreview();
+      _resetElectrodeLevels();
+    }
 
     Haptics.disconnectDouble();
-    lastError = 'Connection lost. Press START to reconnect.';
+    lastError =
+        'Connection lost for ${runtime.profile?.displayName ?? _runtimeHost(runtime)}.';
     notifyListeners();
   }
 
   void _resetButtonHoldState({required bool resetMute}) {
-    _buttonStateMachine.reset(resetMute: resetMute);
+    _deviceRuntime.resetButtonState(resetMute: resetMute);
   }
 
-  void _applyButtonStateMachineAction(ButtonStateMachineAction action) {
+  void _applyButtonStateMachineAction(
+    DeviceRuntime runtime,
+    ButtonStateMachineAction action,
+  ) {
     switch (action) {
       case ButtonStateMachineAction.toggleMute:
-        if (!sessionRunning ||
-            connectionState != FocstimConnectionState.connected) {
+        if (!runtime.sessionRunning ||
+            runtime.connectionState != FocstimConnectionState.connected) {
           return;
         }
-        _buttonStateMachine.toggleMute();
-        if (_buttonStateMachine.buttonHoldMuted) {
+        runtime.buttonStateMachine.toggleMute();
+        if (runtime.buttonStateMachine.buttonHoldMuted) {
           Haptics.medium();
         } else {
           Haptics.light();
         }
-        if (_buttonStateMachine.buttonHoldMuted) {
+        if (runtime.buttonStateMachine.buttonHoldMuted) {
           // Hard mute immediately on hold trigger, but keep session alive.
-          _heartbeatMotionState.setMotionDriveLevel(0.0);
-          _sessionRuntimeController.resetMotionActivity();
-          _resetElectrodeLevels();
+          if (identical(runtime, _selectedRuntime)) {
+            _heartbeatMotionState.setMotionDriveLevel(0.0);
+            _resetElectrodeLevels();
+          }
+          runtime.resetMotionActivity();
           unawaited(
-            _api
+            runtime.transport
                 .moveAxis(enums.AxisType.AXIS_WAVEFORM_AMPLITUDE_AMPS, 0.0, 0)
                 .catchError((Object error, StackTrace stackTrace) {
                   debugPrint(
@@ -1920,13 +2475,13 @@ class ConnectionProvider extends ChangeNotifier {
         notifyListeners();
         break;
       case ButtonStateMachineAction.toggleVolumeLock:
-        final bool newLocked = !telemetryDeviceVolumeLocked;
+        final bool newLocked = !runtime.telemetryState.deviceVolumeLocked;
         if (newLocked) {
           Haptics.medium();
         } else {
           Haptics.light();
         }
-        _api.lockDeviceVolume(newLocked).catchError((
+        runtime.transport.lockDeviceVolume(newLocked).catchError((
           Object error,
           StackTrace stackTrace,
         ) {
@@ -1937,56 +2492,271 @@ class ConnectionProvider extends ChangeNotifier {
         });
         break;
       case ButtonStateMachineAction.disconnect:
-        unawaited(disconnect());
+        if (identical(runtime, _selectedRuntime)) {
+          unawaited(disconnect());
+        } else {
+          unawaited(runtime.disconnect());
+        }
         break;
     }
   }
 
-  void _handleHardwareButtonState(enums.ButtonState state) {
-    _buttonStateMachine.handleHardwareButtonState(
+  void _handleHardwareButtonState(
+    DeviceRuntime runtime,
+    enums.ButtonState state,
+  ) {
+    runtime.buttonStateMachine.handleHardwareButtonState(
       state: state,
-      onAction: _applyButtonStateMachineAction,
+      onAction: (ButtonStateMachineAction action) {
+        _applyButtonStateMachineAction(runtime, action);
+      },
     );
   }
 
   void clearTelemetry() {
-    _resetTelemetry();
+    _deviceRuntime.resetTelemetry();
     Haptics.light();
     notifyListeners();
   }
 
-  void _handleDeviceNotification(rpc.Notification notification) {
+  void _handleDeviceNotification(
+    DeviceRuntime runtime,
+    rpc.Notification notification,
+  ) {
     final int nowMs = DateTime.now().millisecondsSinceEpoch;
-    telemetryState.recordNotification(
+    runtime.handleNotification(
       notification: notification,
       nowMs: nowMs,
-      droppedFrames: _api.hdlcDroppedFrameCount,
+      onHardwareButtonState: (enums.ButtonState state) {
+        _handleHardwareButtonState(runtime, state);
+      },
     );
-
-    final rpc.Notification_Notification kind = notification.whichNotification();
-
-    if (kind == rpc.Notification_Notification.notificationButtonPress) {
-      _handleHardwareButtonState(notification.notificationButtonPress.state);
-    }
-
-    telemetryState.applyNotificationPayload(notification: notification);
 
     notifyListeners();
   }
 
   void _resetTelemetry() {
-    _heartbeatLoop.resetDeltaSyncState();
-    telemetryState.clear();
+    _deviceRuntime.resetTelemetry();
   }
 
   void _startHeartbeat() {
     _stopCalibrationPreview(); // Heartbeat takes over.
-    _heartbeatLoop.start(
+    final DeviceRuntime driverRuntime =
+        _heartbeatDriverRuntime ?? _deviceRuntime;
+    _heartbeatDriverRuntime = driverRuntime;
+    driverRuntime.startHeartbeat(
       interval: const Duration(milliseconds: 33),
       onTick: () {
         unawaited(_sendHeartbeatTick());
       },
     );
+  }
+
+  HeartbeatOrchestratorOutputApply _buildRuntimeOutputApplyResult({
+    required DeviceRuntime runtime,
+    required HeartbeatTickPrecompute sharedPrecompute,
+    required double dtSec,
+  }) {
+    final heartbeatPrelude = sharedPrecompute.heartbeatPrelude;
+    final (
+      _,
+      _,
+      double nextButtonHoldRamp,
+      double nextOutputDrive,
+    ) = _beatMotion.prepareOutputDrive(
+      motionDriveLevel: heartbeatPrelude.motionDriveLevel,
+      fillTransition: heartbeatPrelude.fillTransition,
+      buttonHoldMuted: runtime.buttonStateMachine.buttonHoldMuted,
+      buttonHoldRamp: runtime.buttonStateMachine.buttonHoldRamp,
+      dtSec: dtSec,
+      buttonResumeRampSec: buttonResumeRampSec,
+    );
+    final (_, double nextBase, double nextAmplitudeAmps) = _beatMotion
+        .prepareStimulationAmplitude(
+          calibrationPattern: runtime.calibrationController.pattern,
+          buttonHoldRamp: nextButtonHoldRamp,
+          outputDrive: nextOutputDrive,
+          intensityCap: intensityCap,
+        );
+    runtime.buttonStateMachine.setButtonHoldRamp(nextButtonHoldRamp);
+    return HeartbeatOrchestratorOutputApply(
+      blendX: heartbeatPrelude.blendX,
+      blendY: heartbeatPrelude.blendY,
+      blendedAngle: heartbeatPrelude.blendedAngle,
+      outputDrive: nextOutputDrive,
+      base: nextBase,
+      amplitudeAmps: nextAmplitudeAmps,
+    );
+  }
+
+  double _runtimeAmplitudeToSend({
+    required DeviceRuntime runtime,
+    required HeartbeatTickPrecompute sharedPrecompute,
+    required HeartbeatOrchestratorOutputApply outputApplyResult,
+  }) {
+    if (runtime.calibrationController.pattern == CalibrationPattern.manual) {
+      final double startupRamp = _startupRampAt(
+        runtime,
+        sharedPrecompute.nowSec,
+      );
+      final double tauDerating = _carrierTauDerating(
+        carrierFrequencyHz: _manualEffectiveCarrierHz,
+        carrierMaxHz: carrierMaxHz,
+        tauMicros: tauMicros,
+      );
+      return (outputApplyResult.amplitudeAmps *
+              startupRamp *
+              tauDerating *
+              _manualIntensityCapFraction())
+          .clamp(0.0, 0.12);
+    }
+
+    final double startupRamp = _startupRampAt(runtime, sharedPrecompute.nowSec);
+    final double tauDerating = _carrierTauDerating(
+      carrierFrequencyHz: sharedPrecompute.carrierToSend,
+      carrierMaxHz: carrierMaxHz,
+      tauMicros: tauMicros,
+    );
+    return (outputApplyResult.amplitudeAmps * startupRamp * tauDerating).clamp(
+      0.0,
+      0.12,
+    );
+  }
+
+  Future<void> _dispatchHeartbeatTickForRuntime({
+    required DeviceRuntime runtime,
+    required HeartbeatTickPrecompute sharedPrecompute,
+    required bool useSharedTickClock,
+  }) async {
+    final double runtimeDtSec = useSharedTickClock
+        ? sharedPrecompute.dtSec
+        : runtime.consumeHeartbeatDtSec(sharedPrecompute.nowSec);
+    final bool runtimeForceSync = useSharedTickClock
+        ? sharedPrecompute.forceSync
+        : runtime.shouldForceHeartbeatSync(sharedPrecompute.nowSec);
+    runtime.telemetryState.hdlcDroppedFrames =
+        runtime.transport.hdlcDroppedFrameCount;
+
+    final HeartbeatOrchestratorOutputApply outputApplyResult =
+        _buildRuntimeOutputApplyResult(
+          runtime: runtime,
+          sharedPrecompute: sharedPrecompute,
+          dtSec: runtimeDtSec,
+        );
+
+    double carrierToSend = sharedPrecompute.carrierToSend;
+    double amplitudeToSend = _runtimeAmplitudeToSend(
+      runtime: runtime,
+      sharedPrecompute: sharedPrecompute,
+      outputApplyResult: outputApplyResult,
+    );
+    double effectivePulseHz = _heartbeatMotionState.effectivePulseHz;
+
+    if (runtime.calibrationController.pattern == CalibrationPattern.manual &&
+        identical(runtime, _selectedRuntime)) {
+      _advanceManualState(sharedPrecompute.dtSec);
+      effectivePulseHz = _manualEffectivePulseHz;
+      carrierToSend = _manualEffectiveCarrierHz;
+      amplitudeToSend = _runtimeAmplitudeToSend(
+        runtime: runtime,
+        sharedPrecompute: sharedPrecompute,
+        outputApplyResult: outputApplyResult,
+      );
+    }
+
+    final HeartbeatTickPrecompute runtimePrecompute = HeartbeatTickPrecompute(
+      hdlcDroppedFrames: runtime.transport.hdlcDroppedFrameCount,
+      nowSec: sharedPrecompute.nowSec,
+      nowMs: sharedPrecompute.nowMs,
+      dtSec: sharedPrecompute.dtSec,
+      forceSync: runtimeForceSync,
+      features: sharedPrecompute.features,
+      heartbeatPrelude: sharedPrecompute.heartbeatPrelude,
+      carrierToSend: carrierToSend,
+      amplitudeToSend: amplitudeToSend,
+    );
+
+    final (
+      double runtimeCal3Neutral,
+      double runtimeCal3Right,
+      double runtimeCal3Center,
+      double runtimeCal4A,
+      double runtimeCal4B,
+      double runtimeCal4C,
+      double runtimeCal4D,
+    ) = _runtimeCalibrationValues(
+      runtime,
+    );
+
+    final HeartbeatCommandPipelineRequest commandPipelineRequest =
+        _heartbeatCommandPipelineRequestMapper.map(
+          input: HeartbeatCommandPipelineRequestMapperInput(
+            precompute: runtimePrecompute,
+            carrierToSend: carrierToSend,
+            amplitudeToSend: amplitudeToSend,
+            outputApplyResult: outputApplyResult,
+            heartbeatMotionState: _heartbeatMotionState,
+            effectivePulseHz: effectivePulseHz,
+            pulseWidthCycles: pulseWidthCycles,
+            pulseRiseTimeCycles: pulseRiseTimeCycles,
+            normalizedPulseIntervalRandom: _normalizedPulseIntervalRandom(),
+            outputMode: outputMode,
+            cal3Neutral: runtimeCal3Neutral,
+            cal3Right: runtimeCal3Right,
+            cal3Center: runtimeCal3Center,
+            cal4A: runtimeCal4A,
+            cal4B: runtimeCal4B,
+            cal4C: runtimeCal4C,
+            cal4D: runtimeCal4D,
+            shouldSendAxis: runtime.shouldSendHeartbeatAxis,
+            moveAxis: runtime.transport.moveAxis,
+            calibrationPattern: runtime.calibrationController.pattern,
+            calibrationController: runtime.calibrationController,
+            manualAlpha: _manualSmoothedAlpha,
+            manualBeta: _manualSmoothedBeta,
+            manualE1: _manualSmoothedE1,
+            manualE2: _manualSmoothedE2,
+            manualE3: _manualSmoothedE3,
+            manualE4: _manualSmoothedE4,
+            markFullSync: runtime.markHeartbeatFullSync,
+            updateFourPhaseElectrodeLevels: identical(runtime, _selectedRuntime)
+                ? _updateFourPhaseElectrodeLevels
+                : ({
+                    required double e1,
+                    required double e2,
+                    required double e3,
+                    required double e4,
+                  }) {},
+            updateThreePhaseElectrodeLevels:
+                identical(runtime, _selectedRuntime)
+                ? _updateThreePhaseElectrodeLevels
+                : ({
+                    required double alpha,
+                    required double beta,
+                    required double outputScale,
+                  }) {},
+            recordCalibrationOutput: runtime.recordCalibrationOutput,
+            stimMode: stimMode,
+            beatMotion: _beatMotion,
+            onsetMotion: _onsetMotion,
+            silenceFade: _silenceFade,
+            pulseIntervalRandomPercent: pulseIntervalRandomPercent,
+            beatRadiusAwareContrastStrength: beatRadiusAwareContrastStrength,
+            beatSpeedThresholdSpreadStrength: beatSpeedThresholdSpreadStrength,
+            beatResponseCurves: beatFourPhaseResponseCurves,
+            onsetBandMapping: onsetBandMapping,
+            recordMotionOutput: runtime.recordMotionOutput,
+          ),
+        );
+
+    final bool handledCalibrationOverride =
+        await _heartbeatCommandPipelineController.execute(
+          request: commandPipelineRequest,
+        );
+
+    if (handledCalibrationOverride) {
+      return;
+    }
   }
 
   void _initializeManualStateFromSettings() {
@@ -2198,9 +2968,21 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   Future<void> _sendHeartbeatTick() async {
-    if (!_heartbeatLoop.tryBeginTick(
-      sessionRunning: sessionRunning,
-      connected: connectionState == FocstimConnectionState.connected,
+    final DeviceRuntime driverRuntime =
+        _heartbeatDriverRuntime ?? _deviceRuntime;
+    final List<DeviceRuntime> runtimes = _runningRuntimes()
+        .where((DeviceRuntime runtime) {
+          return runtime.connectionState == FocstimConnectionState.connected;
+        })
+        .toList(growable: false);
+    if (runtimes.isEmpty) {
+      return;
+    }
+
+    if (!driverRuntime.tryBeginHeartbeatTick(
+      sessionRunning: driverRuntime.sessionRunning,
+      connected:
+          driverRuntime.connectionState == FocstimConnectionState.connected,
     )) {
       return;
     }
@@ -2213,11 +2995,11 @@ class ConnectionProvider extends ChangeNotifier {
           _heartbeatTickPrecomputeRequestMapper.map(
             input: HeartbeatTickPrecomputeRequestMapperInput(
               nowMs: DateTime.now().millisecondsSinceEpoch,
-              hdlcDroppedFrames: _api.hdlcDroppedFrameCount,
+              hdlcDroppedFrames: driverRuntime.transport.hdlcDroppedFrameCount,
               lastPcmTimestampMs: _audioCaptureManager.lastPcmTimestampMs,
               features: features,
-              consumeDtSec: _heartbeatLoop.consumeDtSec,
-              shouldForceSync: _heartbeatLoop.shouldForceSync,
+              consumeDtSec: driverRuntime.consumeHeartbeatDtSec,
+              shouldForceSync: driverRuntime.shouldForceHeartbeatSync,
               mode: stimMode,
               outputMode: outputMode,
               sensitivity: sensitivity,
@@ -2230,8 +3012,8 @@ class ConnectionProvider extends ChangeNotifier {
               fillHhImpulseSize: fillHhImpulseSize,
               fillHhDecayRate: fillHhDecayRate,
               fillRotOmega: fillRotOmega,
-              buttonHoldMuted: _buttonStateMachine.buttonHoldMuted,
-              buttonHoldRamp: _buttonStateMachine.buttonHoldRamp,
+              buttonHoldMuted: false,
+              buttonHoldRamp: 1.0,
               buttonResumeRampSec: buttonResumeRampSec,
               calibrationPattern: calibrationPattern,
               manualPulseMode: manualPulseMode,
@@ -2252,7 +3034,8 @@ class ConnectionProvider extends ChangeNotifier {
               gateChain: _gateChain,
               onsetMotion: _onsetMotion,
               previousMotionDriveLevel: _heartbeatMotionState.motionDriveLevel,
-              startupRampAt: _startupRampAt,
+              startupRampAt: (double nowSec) =>
+                  _startupRampAt(driverRuntime, nowSec),
               carrierHz: carrierHz,
               carrierMinHz: carrierMinHz,
               carrierMaxHz: carrierMaxHz,
@@ -2265,102 +3048,45 @@ class ConnectionProvider extends ChangeNotifier {
           );
       _updateAdaptiveLead(precompute: precompute);
       _updateLearningAdapter(precompute: precompute);
-      telemetryHdlcDroppedFrames = precompute.hdlcDroppedFrames;
-      final HeartbeatOrchestratorOutputApply outputApplyResult =
-          _heartbeatOrchestratorOutputApplyController.apply(
-            heartbeatPrelude: precompute.heartbeatPrelude,
-            heartbeatMotionState: _heartbeatMotionState,
-            beatMotion: _beatMotion,
-            buttonStateMachine: _buttonStateMachine,
-          );
+      _heartbeatMotionState.applyOrchestratorOutput(
+        precompute.heartbeatPrelude,
+      );
+      _beatMotion.triggerKind = precompute.heartbeatPrelude.triggerKind;
 
-      double carrierToSend = precompute.carrierToSend;
-      double amplitudeToSend = precompute.amplitudeToSend;
-      double effectivePulseHz = _heartbeatMotionState.effectivePulseHz;
-      if (calibrationPattern == CalibrationPattern.manual) {
-        _advanceManualState(precompute.dtSec);
-        effectivePulseHz = _manualEffectivePulseHz;
-        carrierToSend = _manualEffectiveCarrierHz;
-        final double startupRamp = _startupRampAt(precompute.nowSec);
-        final double tauDerating = _carrierTauDerating(
-          carrierFrequencyHz: carrierToSend,
-          carrierMaxHz: carrierMaxHz,
-          tauMicros: tauMicros,
-        );
-        amplitudeToSend =
-            (outputApplyResult.amplitudeAmps *
-                    startupRamp *
-                    tauDerating *
-                    _manualIntensityCapFraction())
-                .clamp(0.0, 0.12);
+      for (final DeviceRuntime runtime in runtimes) {
+        final bool useSharedTickClock = identical(runtime, driverRuntime);
+        if (!useSharedTickClock &&
+            !runtime.tryBeginHeartbeatTick(
+              sessionRunning: runtime.sessionRunning,
+              connected:
+                  runtime.connectionState == FocstimConnectionState.connected,
+            )) {
+          continue;
+        }
+        try {
+          await _dispatchHeartbeatTickForRuntime(
+            runtime: runtime,
+            sharedPrecompute: precompute,
+            useSharedTickClock: useSharedTickClock,
+          );
+        } finally {
+          if (!useSharedTickClock) {
+            runtime.endHeartbeatTick();
+          }
+        }
       }
 
-      final HeartbeatCommandPipelineRequest commandPipelineRequest =
-          _heartbeatCommandPipelineRequestMapper.map(
-            input: HeartbeatCommandPipelineRequestMapperInput(
-              precompute: precompute,
-              carrierToSend: carrierToSend,
-              amplitudeToSend: amplitudeToSend,
-              outputApplyResult: outputApplyResult,
-              heartbeatMotionState: _heartbeatMotionState,
-              effectivePulseHz: effectivePulseHz,
-              pulseWidthCycles: pulseWidthCycles,
-              pulseRiseTimeCycles: pulseRiseTimeCycles,
-              normalizedPulseIntervalRandom: _normalizedPulseIntervalRandom(),
-              outputMode: outputMode,
-              cal3Neutral: cal3Neutral,
-              cal3Right: cal3Right,
-              cal3Center: cal3Center,
-              cal4A: cal4A,
-              cal4B: cal4B,
-              cal4C: cal4C,
-              cal4D: cal4D,
-              shouldSendAxis: _heartbeatLoop.shouldSendAxis,
-              moveAxis: _api.moveAxis,
-              calibrationPattern: calibrationPattern,
-              calibrationController: _calibrationController,
-              manualAlpha: _manualSmoothedAlpha,
-              manualBeta: _manualSmoothedBeta,
-              manualE1: _manualSmoothedE1,
-              manualE2: _manualSmoothedE2,
-              manualE3: _manualSmoothedE3,
-              manualE4: _manualSmoothedE4,
-              markFullSync: _heartbeatLoop.markFullSync,
-              updateFourPhaseElectrodeLevels: _updateFourPhaseElectrodeLevels,
-              updateThreePhaseElectrodeLevels: _updateThreePhaseElectrodeLevels,
-              recordCalibrationOutput:
-                  _sessionRuntimeController.recordCalibrationOutput,
-              stimMode: stimMode,
-              beatMotion: _beatMotion,
-              onsetMotion: _onsetMotion,
-              silenceFade: _silenceFade,
-              pulseIntervalRandomPercent: pulseIntervalRandomPercent,
-              beatRadiusAwareContrastStrength: beatRadiusAwareContrastStrength,
-              beatSpeedThresholdSpreadStrength:
-                  beatSpeedThresholdSpreadStrength,
-              beatResponseCurves: beatFourPhaseResponseCurves,
-              onsetBandMapping: onsetBandMapping,
-              recordMotionOutput: _sessionRuntimeController.recordMotionOutput,
-            ),
-          );
-
-      final bool handledCalibrationOverride =
-          await _heartbeatCommandPipelineController.execute(
-            request: commandPipelineRequest,
-          );
-
-      if (handledCalibrationOverride) {
-        return;
+      if (identical(_selectedRuntime, driverRuntime)) {
+        telemetryHdlcDroppedFrames = precompute.hdlcDroppedFrames;
       }
-
       lastError = null;
     } catch (error, stackTrace) {
       debugPrint('[HEARTBEAT] tick failed: $error\n$stackTrace');
       // Heartbeat command failed — connection is likely dead. Let the
       // watchdog / state-listener shut down the session cleanly.
-      _heartbeatLoop.stop();
+      driverRuntime.stopHeartbeat();
     } finally {
-      _heartbeatLoop.endTick();
+      driverRuntime.endHeartbeatTick();
       notifyListeners();
     }
   }
@@ -2414,7 +3140,7 @@ class ConnectionProvider extends ChangeNotifier {
   void _resetLiveAudioState() {
     _audioCaptureManager.resetLiveState();
     _heartbeatMotionState.setMotionDriveLevel(0.0);
-    _sessionRuntimeController.resetMotionActivity();
+    _deviceRuntime.resetMotionActivity();
     _resetElectrodeLevels();
     _heartbeatMotionState.resetPulseTracking(
       pulseMinHz: pulseMinHz,
@@ -2431,7 +3157,7 @@ class ConnectionProvider extends ChangeNotifier {
     _committedCadenceHint = 2;
     _learningLastGateOpen = false;
     _fillMotion.reset();
-    _heartbeatLoop.resetTickClock();
+    _deviceRuntime.resetHeartbeatTickClock();
     _heartbeatMotionState.resetOrbitState(fillBaseRadius: fillBaseRadius);
     _onsetMotion.reset();
     _calibrationController.resetAngle();
@@ -2625,13 +3351,17 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   Future<void> _disposeAsyncCleanup({
-    required StreamSubscription<FocstimConnectionState>? stateSubscription,
-    required StreamSubscription<rpc.Notification>? notificationSubscription,
     required StreamSubscription<Map<String, dynamic>>? captureSubscription,
   }) async {
-    await _cancelSubscription('state', stateSubscription);
-    await _cancelSubscription('notification', notificationSubscription);
     await _cancelSubscription('capture', captureSubscription);
+
+    final Set<DeviceRuntime> runtimes = <DeviceRuntime>{
+      _selectedRuntime,
+      ..._deviceRuntimes.values,
+    };
+    for (final DeviceRuntime runtime in runtimes) {
+      await runtime.cancelTransportStreams();
+    }
 
     try {
       await stopAudioCapture(releaseProjection: true);
@@ -2642,13 +3372,15 @@ class ConnectionProvider extends ChangeNotifier {
       );
     }
 
-    try {
-      await _api.dispose();
-    } catch (error, stackTrace) {
-      debugPrint(
-        '[ConnectionProvider] Failed to dispose API transport: '
-        '$error\n$stackTrace',
-      );
+    for (final DeviceRuntime runtime in runtimes) {
+      try {
+        await runtime.transport.dispose();
+      } catch (error, stackTrace) {
+        debugPrint(
+          '[ConnectionProvider] Failed to dispose API transport: '
+          '$error\n$stackTrace',
+        );
+      }
     }
   }
 
@@ -2659,32 +3391,23 @@ class ConnectionProvider extends ChangeNotifier {
     }
     _isDisposed = true;
 
-    _heartbeatLoop.dispose();
-    _sessionRuntimeController.clearSessionClock();
+    final Set<DeviceRuntime> runtimes = <DeviceRuntime>{
+      _selectedRuntime,
+      ..._deviceRuntimes.values,
+    };
+    for (final DeviceRuntime runtime in runtimes) {
+      runtime.dispose();
+    }
     _calibrationPreviewTimer?.cancel();
     _calibrationPreviewTimer = null;
     settings.dispose();
-    _sessionController.stopWatchdog();
-    _buttonStateMachine.dispose();
 
-    final StreamSubscription<FocstimConnectionState>? stateSubscription =
-        _stateSubscription;
-    final StreamSubscription<rpc.Notification>? notificationSubscription =
-        _notificationSubscription;
     final StreamSubscription<Map<String, dynamic>>? captureSubscription =
         _captureSubscription;
 
-    _stateSubscription = null;
-    _notificationSubscription = null;
     _captureSubscription = null;
 
-    unawaited(
-      _disposeAsyncCleanup(
-        stateSubscription: stateSubscription,
-        notificationSubscription: notificationSubscription,
-        captureSubscription: captureSubscription,
-      ),
-    );
+    unawaited(_disposeAsyncCleanup(captureSubscription: captureSubscription));
     super.dispose();
   }
 }

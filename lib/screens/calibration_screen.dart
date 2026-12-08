@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
 import '../providers/connection_provider.dart';
+import '../providers/telemetry_state.dart';
 import '../widgets/neumorphic_tile.dart';
 import '../widgets/phase_visualizer.dart';
 import '../widgets/shared_widgets.dart';
@@ -36,23 +38,20 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   static const double _patternSpeedUiMin = 0.2;
   static const double _patternSpeedUiMax = 20.0;
 
-  List<double> _impedanceValues(
-    ConnectionProvider connection,
-    bool isFourPhase,
-  ) {
+  List<double> _impedanceValues(TelemetryState telemetry, bool isFourPhase) {
     final List<double> skin = <double>[
-      connection.telemetrySkinResistanceA,
-      connection.telemetrySkinResistanceB,
-      connection.telemetrySkinResistanceC,
-      connection.telemetrySkinResistanceD,
+      telemetry.skinResistanceA,
+      telemetry.skinResistanceB,
+      telemetry.skinResistanceC,
+      telemetry.skinResistanceD,
     ];
     final List<double> output = <double>[
-      connection.telemetryOutputResistanceA,
-      connection.telemetryOutputResistanceB,
-      connection.telemetryOutputResistanceC,
-      connection.telemetryOutputResistanceD,
+      telemetry.outputResistanceA,
+      telemetry.outputResistanceB,
+      telemetry.outputResistanceC,
+      telemetry.outputResistanceD,
     ];
-    final double constant = connection.telemetryOutputResistanceConstant;
+    final double constant = telemetry.outputResistanceConstant;
     final int count = isFourPhase ? 4 : 3;
 
     return List<double>.generate(count, (int index) {
@@ -101,8 +100,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
         children: List<Widget>.generate(electrodeLevels.length, (int i) {
           final double level = electrodeLevels[i].clamp(0.0, 1.0).toDouble();
           final String label = electrodeLabels[i];
-          final String impedance =
-              i < impedanceValues.length
+          final String impedance = i < impedanceValues.length
               ? _formatImpedance(impedanceValues[i])
               : '--';
           return Expanded(
@@ -161,9 +159,13 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   @override
   Widget build(BuildContext context) {
     final ConnectionProvider connection = context.watch<ConnectionProvider>();
+    final DeviceProfile? selectedProfile = connection.selectedDeviceProfile;
+    final selectedRuntime = connection.selectedRuntime;
+    final telemetry =
+        selectedRuntime?.telemetryState ?? connection.telemetryState;
     final bool is4 = connection.outputMode == OutputModeSelection.fourPhase;
     final List<String> electrodeLabels = connection.visibleElectrodeLabels;
-    final List<double> impedanceValues = _impedanceValues(connection, is4);
+    final List<double> impedanceValues = _impedanceValues(telemetry, is4);
     final Map<CalibrationPattern, String> patternLabels = is4
         ? _pattern4Labels
         : _pattern3Labels;
@@ -173,6 +175,13 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
         ? connection.calibrationPattern
         : CalibrationPattern.none;
     final double speedUiValue = _patternSpeedUiValue(connection);
+    final double cal3A = selectedRuntime?.cal3Neutral ?? connection.cal3A;
+    final double cal3B = selectedRuntime?.cal3Right ?? connection.cal3B;
+    final double cal3C = selectedRuntime?.cal3Center ?? connection.cal3C;
+    final double cal4A = selectedRuntime?.cal4A ?? connection.cal4A;
+    final double cal4B = selectedRuntime?.cal4B ?? connection.cal4B;
+    final double cal4C = selectedRuntime?.cal4C ?? connection.cal4C;
+    final double cal4D = selectedRuntime?.cal4D ?? connection.cal4D;
 
     return DetailScreenScaffold(
       title: connection.outputMode == OutputModeSelection.threePhase
@@ -185,6 +194,15 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: Column(
                 children: <Widget>[
+                  if (selectedProfile != null) ...<Widget>[
+                    SelectedDeviceBanner(
+                      profile: selectedProfile,
+                      statusLabel: 'Editing',
+                      message:
+                          'Electrode calibration values on this screen apply only to this saved device. Pattern controls remain shared.',
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   // ── Phase visualizer ──
                   PhasePositionVisualizer(
                     isFourPhase:
@@ -326,7 +344,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       OutputModeSelection.threePhase) ...<Widget>[
                     LabeledSlider(
                       label: 'Electrode ${electrodeLabels[0]} (dB)',
-                      value: connection.cal3A,
+                      value: cal3A,
                       min: -6.0,
                       max: 6.0,
                       divisions: 120,
@@ -335,7 +353,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                     LabeledSlider(
                       label: 'Electrode ${electrodeLabels[1]} (dB)',
-                      value: connection.cal3B,
+                      value: cal3B,
                       min: -6.0,
                       max: 6.0,
                       divisions: 120,
@@ -344,7 +362,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                     LabeledSlider(
                       label: 'Electrode ${electrodeLabels[2]} (dB)',
-                      value: connection.cal3C,
+                      value: cal3C,
                       min: -6.0,
                       max: 0.0,
                       divisions: 60,
@@ -354,7 +372,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   ] else ...<Widget>[
                     LabeledSlider(
                       label: 'Electrode A (dB)',
-                      value: connection.cal4A,
+                      value: cal4A,
                       min: -6.0,
                       max: 6.0,
                       divisions: 120,
@@ -363,7 +381,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                     LabeledSlider(
                       label: 'Electrode B (dB)',
-                      value: connection.cal4B,
+                      value: cal4B,
                       min: -6.0,
                       max: 6.0,
                       divisions: 120,
@@ -372,7 +390,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                     LabeledSlider(
                       label: 'Electrode C (dB)',
-                      value: connection.cal4C,
+                      value: cal4C,
                       min: -6.0,
                       max: 6.0,
                       divisions: 120,
@@ -381,7 +399,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                     LabeledSlider(
                       label: 'Electrode D (dB)',
-                      value: connection.cal4D,
+                      value: cal4D,
                       min: -6.0,
                       max: 6.0,
                       divisions: 120,
@@ -429,12 +447,11 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     minTouchDuration: _sliderMinTouchDuration,
                     onChanged: connection.setTauMicros,
                   ),
-                  if (connection.telemetryOutputResistanceConstant >
-                      0.0) ...<Widget>[
+                  if (telemetry.outputResistanceConstant > 0.0) ...<Widget>[
                     const Divider(),
                     Text(
                       'Output stage constant: '
-                      '${connection.telemetryOutputResistanceConstant.toStringAsFixed(0)} Ω',
+                      '${telemetry.outputResistanceConstant.toStringAsFixed(0)} Ω',
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,

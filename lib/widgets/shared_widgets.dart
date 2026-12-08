@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/haptics.dart';
+import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import 'neumorphic_tile.dart';
 
@@ -538,16 +539,92 @@ class _ElectrodeBar extends StatelessWidget {
   }
 }
 
+class SelectedDeviceBanner extends StatelessWidget {
+  const SelectedDeviceBanner({
+    super.key,
+    required this.profile,
+    this.statusLabel = 'Selected',
+    this.message,
+  });
+
+  final DeviceProfile profile;
+  final String statusLabel;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = Theme.of(context).colorScheme.primary;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+        color: accent.withValues(alpha: 0.08),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(Icons.memory_rounded, size: 18, color: accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  profile.displayName,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${profile.host}:${profile.port}',
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+                if (message != null) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    message!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            statusLabel,
+            style: TextStyle(
+              color: accent,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Scaffold wrapper for detail screens with a consistent dark neumorphic look.
 class DetailScreenScaffold extends StatelessWidget {
   const DetailScreenScaffold({
     super.key,
     required this.title,
     required this.child,
+    this.actions,
   });
 
   final String title;
   final Widget child;
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -557,6 +634,7 @@ class DetailScreenScaffold extends StatelessWidget {
         backgroundColor: const Color(0xFF1A1A2E),
         foregroundColor: const Color(0xFFE0E0E0),
         title: Text(title),
+        actions: actions,
         elevation: 0,
       ),
       body: SafeArea(child: child),

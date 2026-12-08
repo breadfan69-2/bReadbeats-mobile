@@ -43,7 +43,6 @@ class SessionTile extends StatelessWidget {
       ConnectionProvider,
       ({
         bool sessionRunning,
-        bool buttonHoldMuted,
         OutputModeSelection outputMode,
         StimMode stimMode,
         CalibrationPattern calibrationPattern,
@@ -52,8 +51,7 @@ class SessionTile extends StatelessWidget {
       })
     >(
       selector: (_, ConnectionProvider c) => (
-        sessionRunning: c.sessionRunning,
-        buttonHoldMuted: c.buttonHoldMuted,
+        sessionRunning: c.anySessionRunning,
         outputMode: c.outputMode,
         stimMode: c.stimMode,
         calibrationPattern: c.calibrationPattern,
@@ -62,7 +60,6 @@ class SessionTile extends StatelessWidget {
       ),
       shouldRebuild: (previous, next) =>
           previous.sessionRunning != next.sessionRunning ||
-          previous.buttonHoldMuted != next.buttonHoldMuted ||
           previous.outputMode != next.outputMode ||
           previous.stimMode != next.stimMode ||
           previous.calibrationPattern != next.calibrationPattern ||
@@ -95,10 +92,8 @@ class SessionTile extends StatelessWidget {
                         children: <InlineSpan>[
                           TextSpan(
                             text: data.sessionRunning
-                                ? (data.buttonHoldMuted
-                                      ? 'PAUSED'
-                                      : data.calibrationPattern !=
-                                            CalibrationPattern.none
+                                ? (data.calibrationPattern !=
+                                          CalibrationPattern.none
                                       ? SessionTile._calibrationPatternLabel(
                                           data.calibrationPattern,
                                         )

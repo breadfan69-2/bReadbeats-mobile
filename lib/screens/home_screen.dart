@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/capture/audio_capture_platform_service.dart';
+import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
 import '../providers/connection_provider.dart';
@@ -16,9 +17,9 @@ import '../screens/home/audio_tile.dart';
 import '../screens/home/beat_intelligence_tile.dart';
 import '../screens/home/calibration_tile.dart';
 import '../screens/home/carrier_freq_tile.dart';
+import '../screens/home/connection_tile.dart';
 import '../screens/home/manual_mode_tile.dart';
 import '../screens/home/pulse_freq_tile.dart';
-import '../screens/home/connection_tile.dart';
 import '../screens/home/session_tile.dart';
 import '../screens/home/telemetry_tile.dart';
 import '../screens/manual_mode_screen.dart';
@@ -186,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _toggleSession() async {
     final ConnectionProvider c = context.read<ConnectionProvider>();
 
-    if (c.sessionRunning) {
+    if (c.anySessionRunning) {
       await c.stopSession();
       return;
     }
@@ -247,7 +248,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openManualMode() async {
     final ConnectionProvider connection = context.read<ConnectionProvider>();
-    if (connection.sessionRunning) {
+    if (connection.anySessionRunning) {
       await connection.stopSession();
     }
     if (!mounted) {
@@ -273,7 +274,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _recordBuildProbe();
       return true;
     }());
-    final ColorScheme scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: kNeumorphicBase,
@@ -332,66 +332,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         data.calibrationPattern != CalibrationPattern.manual),
               ),
             ),
-            Selector<ConnectionProvider, bool>(
-              selector: (_, ConnectionProvider c) => c.buttonHoldMuted,
-              builder: (_, bool buttonHoldMuted, _) {
-                if (!buttonHoldMuted) {
-                  return const SizedBox.shrink();
-                }
-                return Column(
-                  children: <Widget>[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: scheme.error.withValues(alpha: 0.55),
-                        ),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: <Widget>[
-                                Icon(
-                                  Icons.volume_up,
-                                  size: 18,
-                                  color: scheme.onErrorContainer,
-                                ),
-                                Icon(
-                                  Icons.not_interested,
-                                  size: 22,
-                                  color: scheme.error,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Muted By FOC Device - Long Press Knob to Resume',
-                              style: TextStyle(
-                                color: scheme.onErrorContainer,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
             const SizedBox(height: 12),
             SessionTile(
               onToggleSession: _toggleSession,
@@ -403,22 +343,92 @@ class _HomeScreenState extends State<HomeScreen> {
               onPickAudioSource: () => unawaited(_showAudioSourcePicker()),
             ),
             const SizedBox(height: 14),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  flex: 2,
-                  child: CarrierFreqTile(
-                    onOpenDetail: () => _push(const WaveformScreen()),
+            ConnectionTile(onOpenDetail: () => _push(const DeviceScreen())),
+            const SizedBox(height: 12),
+            Selector<
+              ConnectionProvider,
+              ({DeviceProfile? selected, List<DeviceProfile> profiles})
+            >(
+              selector: (_, ConnectionProvider c) => (
+                selected: c.selectedDeviceProfile,
+                profiles: c.savedDeviceProfiles,
+              ),
+              shouldRebuild: (previous, next) =>
+                  previous.selected != next.selected ||
+                  !listEquals(previous.profiles, next.profiles),
+              builder: (_, data, _) {
+                final DeviceProfile? selectedDevice = data.selected;
+                if (selectedDevice == null) {
+                  return const SizedBox.shrink();
+                }
+                final List<DeviceProfile> profiles = data.profiles;
+                final bool canCycle = profiles.length > 1;
+                void cycleDevice() {
+                  if (!canCycle) return;
+                  final int idx = profiles.indexWhere(
+                    (DeviceProfile p) => p.id == selectedDevice.id,
+                  );
+                  final int nextIdx = (idx + 1) % profiles.length;
+                  unawaited(
+                    context.read<ConnectionProvider>().selectSavedDeviceProfile(
+                      profiles[nextIdx].id,
+                    ),
+                  );
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: canCycle ? cycleDevice : null,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: kAccentCyan.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: kAccentCyan.withValues(alpha: 0.22),
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            const Icon(
+                              Icons.tune,
+                              size: 16,
+                              color: kAccentCyan,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Selected: ${selectedDevice.displayName}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (canCycle)
+                              const Icon(
+                                Icons.swap_horiz,
+                                size: 16,
+                                color: kAccentCyan,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ConnectionTile(
-                    onOpenDetail: () => _push(const DeviceScreen()),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
+            CarrierFreqTile(onOpenDetail: () => _push(const WaveformScreen())),
             const SizedBox(height: 12),
             Row(
               children: <Widget>[

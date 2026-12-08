@@ -11,30 +11,60 @@ class TelemetryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ConnectionProvider connection = context.watch<ConnectionProvider>();
+    final selectedProfile = connection.selectedDeviceProfile;
+    final selectedRuntime = connection.selectedRuntime;
+    final telemetry =
+        selectedRuntime?.telemetryState ?? connection.telemetryState;
+    final capabilities = selectedRuntime?.capabilities;
+    final String imuCapabilityStatus = capabilities == null
+        ? 'unknown'
+        : (capabilities.lsm6dsox ? 'yes' : 'no');
+    final String imuStreamingStatus =
+        selectedRuntime?.imuStreamingStatus ?? 'not_requested';
+    final int imuNotificationCount = telemetry.categoryCounts['lsm6dsox'] ?? 0;
+    final List<MapEntry<String, int>> telemetryCategoryCountEntries =
+        telemetry.categoryCountEntries;
 
     return DetailScreenScaffold(
       title: 'Telemetry',
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: <Widget>[
+          if (selectedProfile != null) ...<Widget>[
+            SelectedDeviceBanner(
+              profile: selectedProfile,
+              statusLabel: 'Viewing',
+              message:
+                  'Telemetry shown here belongs to the currently selected device.',
+            ),
+            const SizedBox(height: 14),
+          ],
           // ── Overview ──
           _SectionTile(
             icon: Icons.analytics_outlined,
             title: 'OVERVIEW',
             trailing: _ClearButton(onPressed: connection.clearTelemetry),
             children: <Widget>[
-              TelemetryRow(label: 'Notifications', value: '${connection.notificationCount}'),
               TelemetryRow(
-                  label: 'Rate', value: '${connection.telemetryRateHz.toStringAsFixed(1)} Hz'),
+                label: 'Notifications',
+                value: '${telemetry.notificationCount}',
+              ),
+              TelemetryRow(
+                label: 'Rate',
+                value: '${telemetry.rateHz.toStringAsFixed(1)} Hz',
+              ),
               TelemetryRow(
                 label: 'Categories Seen',
                 value:
-                    '${connection.telemetrySeenCategories}/${ConnectionProvider.totalTelemetryCategories}',
+                    '${telemetry.seenCategories}/${ConnectionProvider.totalTelemetryCategories}',
               ),
-              TelemetryRow(label: 'Last Category', value: connection.telemetryLastCategory),
+              TelemetryRow(
+                label: 'Last Category',
+                value: telemetry.lastCategory,
+              ),
               TelemetryRow(
                 label: 'HDLC Dropped',
-                value: '${connection.telemetryHdlcDroppedFrames}',
+                value: '${telemetry.hdlcDroppedFrames}',
               ),
             ],
           ),
@@ -47,34 +77,36 @@ class TelemetryScreen extends StatelessWidget {
             children: <Widget>[
               TelemetryRow(
                 label: 'Actual Pulse',
-                value: '${connection.telemetryActualPulseFrequency.toStringAsFixed(2)} Hz',
+                value:
+                    '${telemetry.actualPulseFrequency.toStringAsFixed(2)} Hz',
               ),
               TelemetryRow(
                 label: 'V Drive',
-                value: '${connection.telemetryVDrive.toStringAsFixed(2)} Vpp',
+                value: '${telemetry.vDrive.toStringAsFixed(2)} Vpp',
               ),
               TelemetryRow(
                 label: 'Transformer Util.',
                 value:
-                    '${(connection.telemetryTransformerUtilization * 100.0).toStringAsFixed(1)}%',
+                    '${(telemetry.transformerUtilization * 100.0).toStringAsFixed(1)}%',
               ),
               TelemetryRow(
                 label: 'Voltage Util.',
-                value: '${(connection.telemetryVoltageUtilization * 100.0).toStringAsFixed(1)}%',
+                value:
+                    '${(telemetry.voltageUtilization * 100.0).toStringAsFixed(1)}%',
               ),
               TelemetryRow(
                 label: 'Output Power',
                 value:
-                    '${connection.telemetryOutputPowerW.toStringAsFixed(2)} W (${connection.telemetryOutputPowerSkinW.toStringAsFixed(2)} W skin)',
+                    '${telemetry.outputPowerW.toStringAsFixed(2)} W (${telemetry.outputPowerSkinW.toStringAsFixed(2)} W skin)',
               ),
               const SizedBox(height: 6),
               _ElectrodeQuadRow(
                 label: 'RMS',
                 values: <double>[
-                  connection.telemetryRmsA,
-                  connection.telemetryRmsB,
-                  connection.telemetryRmsC,
-                  connection.telemetryRmsD,
+                  telemetry.rmsA,
+                  telemetry.rmsB,
+                  telemetry.rmsC,
+                  telemetry.rmsD,
                 ],
                 decimals: 3,
                 unit: 'A',
@@ -82,10 +114,10 @@ class TelemetryScreen extends StatelessWidget {
               _ElectrodeQuadRow(
                 label: 'Peak',
                 values: <double>[
-                  connection.telemetryPeakA,
-                  connection.telemetryPeakB,
-                  connection.telemetryPeakC,
-                  connection.telemetryPeakD,
+                  telemetry.peakA,
+                  telemetry.peakB,
+                  telemetry.peakC,
+                  telemetry.peakD,
                 ],
                 decimals: 3,
                 unit: 'A',
@@ -99,35 +131,38 @@ class TelemetryScreen extends StatelessWidget {
             icon: Icons.battery_charging_full,
             title: 'SYSTEM / BATTERY',
             children: <Widget>[
-              TelemetryRow(label: 'System Variant', value: connection.telemetrySystemVariant),
+              TelemetryRow(
+                label: 'System Variant',
+                value: telemetry.systemVariant,
+              ),
               TelemetryRow(
                 label: 'STM32 Temp',
-                value: '${connection.telemetrySystemTempStm32.toStringAsFixed(1)} °C',
+                value: '${telemetry.systemTempStm32.toStringAsFixed(1)} °C',
               ),
               TelemetryRow(
                 label: 'Battery',
                 value:
-                    '${connection.telemetryBatteryVoltage.toStringAsFixed(2)} V, ${connection.telemetryBatterySoc.toStringAsFixed(1)}%, wall=${connection.telemetryWallPowerPresent ? 'yes' : 'no'}',
+                    '${telemetry.batteryVoltage.toStringAsFixed(2)} V, ${telemetry.batterySoc.toStringAsFixed(1)}%, wall=${telemetry.wallPowerPresent ? 'yes' : 'no'}',
               ),
               TelemetryRow(
                 label: 'Device Volume',
                 value:
-                    '${(connection.telemetryDeviceVolume * 100.0).toStringAsFixed(1)}% (${connection.telemetryDeviceVolumeLocked ? 'locked' : 'unlocked'})',
+                    '${(telemetry.deviceVolume * 100.0).toStringAsFixed(1)}% (${telemetry.deviceVolumeLocked ? 'locked' : 'unlocked'})',
               ),
               TelemetryRow(
                 label: 'Pressure',
-                value: '${connection.telemetryPressurePa.toStringAsFixed(1)} Pa',
+                value: '${telemetry.pressurePa.toStringAsFixed(1)} Pa',
               ),
               TelemetryRow(
                 label: 'Button',
                 value:
-                    '${connection.telemetryButtonState} @ ${connection.telemetryButtonTimestampMs} ms',
+                    '${telemetry.buttonState} @ ${telemetry.buttonTimestampMs} ms',
               ),
               TelemetryRow(
                 label: 'Debug String',
-                value: connection.telemetryDebugString.isEmpty
+                value: telemetry.debugString.isEmpty
                     ? '(none)'
-                    : connection.telemetryDebugString,
+                    : telemetry.debugString,
               ),
             ],
           ),
@@ -140,24 +175,18 @@ class TelemetryScreen extends StatelessWidget {
             children: <Widget>[
               TelemetryRow(
                 label: 'IMU Capable (fw)',
-                value: connection.telemetryImuCapabilityStatus,
+                value: imuCapabilityStatus,
               ),
-              TelemetryRow(
-                label: 'IMU Stream',
-                value: connection.telemetryImuStreamingStatus,
-              ),
-              TelemetryRow(
-                label: 'IMU Notifs',
-                value: '${connection.telemetryImuNotificationCount}',
-              ),
+              TelemetryRow(label: 'IMU Stream', value: imuStreamingStatus),
+              TelemetryRow(label: 'IMU Notifs', value: '$imuNotificationCount'),
               const SizedBox(height: 6),
               _ElectrodeQuadRow(
                 label: 'Out R',
                 values: <double>[
-                  connection.telemetryOutputResistanceA,
-                  connection.telemetryOutputResistanceB,
-                  connection.telemetryOutputResistanceC,
-                  connection.telemetryOutputResistanceD,
+                  telemetry.outputResistanceA,
+                  telemetry.outputResistanceB,
+                  telemetry.outputResistanceC,
+                  telemetry.outputResistanceD,
                 ],
                 decimals: 2,
                 unit: 'Ω',
@@ -165,10 +194,10 @@ class TelemetryScreen extends StatelessWidget {
               _ElectrodeQuadRow(
                 label: 'Out X',
                 values: <double>[
-                  connection.telemetryOutputReluctanceA,
-                  connection.telemetryOutputReluctanceB,
-                  connection.telemetryOutputReluctanceC,
-                  connection.telemetryOutputReluctanceD,
+                  telemetry.outputReluctanceA,
+                  telemetry.outputReluctanceB,
+                  telemetry.outputReluctanceC,
+                  telemetry.outputReluctanceD,
                 ],
                 decimals: 2,
                 unit: 'Ω',
@@ -176,10 +205,10 @@ class TelemetryScreen extends StatelessWidget {
               _ElectrodeQuadRow(
                 label: 'Skin R',
                 values: <double>[
-                  connection.telemetrySkinResistanceA,
-                  connection.telemetrySkinResistanceB,
-                  connection.telemetrySkinResistanceC,
-                  connection.telemetrySkinResistanceD,
+                  telemetry.skinResistanceA,
+                  telemetry.skinResistanceB,
+                  telemetry.skinResistanceC,
+                  telemetry.skinResistanceD,
                 ],
                 decimals: 2,
                 unit: 'Ω',
@@ -187,10 +216,10 @@ class TelemetryScreen extends StatelessWidget {
               _ElectrodeQuadRow(
                 label: 'Skin X',
                 values: <double>[
-                  connection.telemetrySkinReluctanceA,
-                  connection.telemetrySkinReluctanceB,
-                  connection.telemetrySkinReluctanceC,
-                  connection.telemetrySkinReluctanceD,
+                  telemetry.skinReluctanceA,
+                  telemetry.skinReluctanceB,
+                  telemetry.skinReluctanceC,
+                  telemetry.skinReluctanceD,
                 ],
                 decimals: 2,
                 unit: 'Ω',
@@ -199,22 +228,22 @@ class TelemetryScreen extends StatelessWidget {
               TelemetryRow(
                 label: 'IMU Acc X/Y/Z',
                 value:
-                    '${connection.telemetryAccX} / ${connection.telemetryAccY} / ${connection.telemetryAccZ}',
+                    '${telemetry.accX} / ${telemetry.accY} / ${telemetry.accZ}',
               ),
               TelemetryRow(
                 label: 'IMU Gyr X/Y/Z',
                 value:
-                    '${connection.telemetryGyrX} / ${connection.telemetryGyrY} / ${connection.telemetryGyrZ}',
+                    '${telemetry.gyrX} / ${telemetry.gyrY} / ${telemetry.gyrZ}',
               ),
               TelemetryRow(
                 label: 'AS5311',
                 value:
-                    '${connection.telemetryDebugAs5311Raw} / ${connection.telemetryDebugAs5311Tracked} / ${connection.telemetryDebugAs5311Flags}',
+                    '${telemetry.debugAs5311Raw} / ${telemetry.debugAs5311Tracked} / ${telemetry.debugAs5311Flags}',
               ),
               TelemetryRow(
                 label: 'Edging thresholds',
                 value:
-                    '${connection.telemetryDebugEdgingFullPowerThreshold.toStringAsFixed(3)} / ${connection.telemetryDebugEdgingReducedPowerThreshold.toStringAsFixed(3)} / ${connection.telemetryDebugEdgingReduction.toStringAsFixed(3)}',
+                    '${telemetry.debugEdgingFullPowerThreshold.toStringAsFixed(3)} / ${telemetry.debugEdgingReducedPowerThreshold.toStringAsFixed(3)} / ${telemetry.debugEdgingReduction.toStringAsFixed(3)}',
               ),
             ],
           ),
@@ -225,7 +254,7 @@ class TelemetryScreen extends StatelessWidget {
             icon: Icons.category_outlined,
             title: 'CATEGORY ACTIVITY',
             children: <Widget>[
-              if (connection.telemetryCategoryCountEntries.isEmpty)
+              if (telemetryCategoryCountEntries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Text(
@@ -234,7 +263,7 @@ class TelemetryScreen extends StatelessWidget {
                   ),
                 )
               else
-                ...connection.telemetryCategoryCountEntries.map(
+                ...telemetryCategoryCountEntries.map(
                   (MapEntry<String, int> entry) =>
                       TelemetryRow(label: entry.key, value: '${entry.value}'),
                 ),
