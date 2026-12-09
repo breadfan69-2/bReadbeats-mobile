@@ -283,9 +283,6 @@ class ConnectionProvider extends ChangeNotifier {
   final HeartbeatTickPrecomputeRequestMapper
   _heartbeatTickPrecomputeRequestMapper =
       const HeartbeatTickPrecomputeRequestMapper();
-  final HeartbeatOrchestratorOutputApplyController
-  _heartbeatOrchestratorOutputApplyController =
-      const HeartbeatOrchestratorOutputApplyController();
   final HeartbeatTickPrecomputeController _heartbeatTickPrecomputeController =
       const HeartbeatTickPrecomputeController();
 
@@ -2450,10 +2447,6 @@ class ConnectionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _resetButtonHoldState({required bool resetMute}) {
-    _deviceRuntime.resetButtonState(resetMute: resetMute);
-  }
-
   void _applyButtonStateMachineAction(
     DeviceRuntime runtime,
     ButtonStateMachineAction action,
@@ -2549,10 +2542,6 @@ class ConnectionProvider extends ChangeNotifier {
     );
 
     notifyListeners();
-  }
-
-  void _resetTelemetry() {
-    _deviceRuntime.resetTelemetry();
   }
 
   void _startHeartbeat() {

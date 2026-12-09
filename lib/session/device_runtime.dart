@@ -13,9 +13,8 @@ import 'session_controller.dart';
 import 'session_runtime_controller.dart';
 
 class DeviceRuntime {
-  DeviceRuntime({required FocstimApiService transport, this.profile})
-    : transport = transport,
-      sessionController = SessionController(transport: transport);
+  DeviceRuntime({required this.transport, this.profile})
+    : sessionController = SessionController(transport: transport);
 
   DeviceProfile? profile;
   final FocstimApiService transport;
