@@ -214,7 +214,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playBtn => 'Play';
 
   @override
-  String get stopBtn => 'Stop';
+  String get stopBtn => 'STOP';
 
   @override
   String get intensityLabel => 'Intensity';
@@ -446,4 +446,92 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chinese => '中文';
+
+  @override
+  String get stimPatternTitle => 'Stim Pattern';
+
+  @override
+  String get muteWarningTitle =>
+      'Muted By FOC Device - Long Press Knob to Resume';
+
+  @override
+  String get outputModeLabel => 'Output Mode';
+
+  @override
+  String get stimModeLabel => 'Stim Mode';
+
+  @override
+  String get beatMode => 'Beat';
+
+  @override
+  String get onsetMode => 'Onset';
+
+  @override
+  String get fourPhaseRadiusContrast => '4P Radius Contrast';
+
+  @override
+  String get fourPhaseSpeedSpread => '4P Speed Spread';
+
+  @override
+  String get electrodeCurvesTitle => '4P Electrode Curves';
+
+  @override
+  String get electrodeCurvesDesc =>
+      'Per-electrode response shaping presets for beat orbit.';
+
+  @override
+  String get curveLinear => 'Linear';
+
+  @override
+  String get curveEase => 'Ease';
+
+  @override
+  String get curveBell => 'Bell';
+
+  @override
+  String get onsetBandMappingTitle => 'Onset Band Mapping';
+
+  @override
+  String get onsetBandMappingDesc =>
+      'Select 1–3 frequency bands per electrode.';
+
+  @override
+  String get bandSubBass => 'Sub';
+
+  @override
+  String get bandBass => 'Bass';
+
+  @override
+  String get bandLowMid => 'Lo-Mid';
+
+  @override
+  String get bandMid => 'Mid';
+
+  @override
+  String get bandUpperMid => 'Hi-Mid';
+
+  @override
+  String get bandPresence => 'Presence';
+
+  @override
+  String get bandBrilliance => 'Brilliance';
+
+  @override
+  String get showElectrodeBarsTitle => 'Show electrode bars on tile';
+
+  @override
+  String get showElectrodeBarsDesc =>
+      'Mini intensity bars on the home screen session tile';
+
+  @override
+  String get outputSectionLabel => 'Output';
+
+  @override
+  String get liveMeterDescription3 => 'Live 3-electrode intensity meter';
+
+  @override
+  String get liveMeterDescription4 => 'Live 4-electrode intensity meter';
+
+  @override
+  String get startBtn => 'START';
 }

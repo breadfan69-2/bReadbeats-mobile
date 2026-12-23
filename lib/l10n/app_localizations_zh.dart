@@ -439,4 +439,88 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chinese => '中文';
+
+  @override
+  String get stimPatternTitle => '刺激模式';
+
+  @override
+  String get muteWarningTitle => '已被 FOC 设备静音 - 长按旋钮恢复';
+
+  @override
+  String get outputModeLabel => '输出模式';
+
+  @override
+  String get stimModeLabel => '刺激模式';
+
+  @override
+  String get beatMode => '节拍';
+
+  @override
+  String get onsetMode => '起始点';
+
+  @override
+  String get fourPhaseRadiusContrast => '4P 半径对比度';
+
+  @override
+  String get fourPhaseSpeedSpread => '4P 速度扩散';
+
+  @override
+  String get electrodeCurvesTitle => '四相电极曲线';
+
+  @override
+  String get electrodeCurvesDesc => '为节拍轨道设置的每电极响应整形预设。';
+
+  @override
+  String get curveLinear => '线性';
+
+  @override
+  String get curveEase => '缓动';
+
+  @override
+  String get curveBell => '钟形';
+
+  @override
+  String get onsetBandMappingTitle => '起始点频段映射';
+
+  @override
+  String get onsetBandMappingDesc => '为每个电极选择 1-3 个频率段。';
+
+  @override
+  String get bandSubBass => '次低频';
+
+  @override
+  String get bandBass => '低频';
+
+  @override
+  String get bandLowMid => '低中频';
+
+  @override
+  String get bandMid => '中频';
+
+  @override
+  String get bandUpperMid => '高中频';
+
+  @override
+  String get bandPresence => '高频';
+
+  @override
+  String get bandBrilliance => '极高频';
+
+  @override
+  String get showElectrodeBarsTitle => '在图块上显示电极条';
+
+  @override
+  String get showElectrodeBarsDesc => '主屏幕会话图块上的迷你强度条';
+
+  @override
+  String get outputSectionLabel => '输出';
+
+  @override
+  String get liveMeterDescription3 => '实时三电极强度表';
+
+  @override
+  String get liveMeterDescription4 => '实时四电极强度表';
+
+  @override
+  String get startBtn => '开始';
 }

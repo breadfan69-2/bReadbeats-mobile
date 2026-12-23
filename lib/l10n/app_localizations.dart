@@ -485,7 +485,7 @@ abstract class AppLocalizations {
   /// No description provided for @stopBtn.
   ///
   /// In en, this message translates to:
-  /// **'Stop'**
+  /// **'STOP'**
   String get stopBtn;
 
   /// No description provided for @intensityLabel.
@@ -925,6 +925,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'中文'**
   String get chinese;
+
+  /// No description provided for @stimPatternTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stim Pattern'**
+  String get stimPatternTitle;
+
+  /// No description provided for @muteWarningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Muted By FOC Device - Long Press Knob to Resume'**
+  String get muteWarningTitle;
+
+  /// No description provided for @outputModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Output Mode'**
+  String get outputModeLabel;
+
+  /// No description provided for @stimModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Stim Mode'**
+  String get stimModeLabel;
+
+  /// No description provided for @beatMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Beat'**
+  String get beatMode;
+
+  /// No description provided for @onsetMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Onset'**
+  String get onsetMode;
+
+  /// No description provided for @fourPhaseRadiusContrast.
+  ///
+  /// In en, this message translates to:
+  /// **'4P Radius Contrast'**
+  String get fourPhaseRadiusContrast;
+
+  /// No description provided for @fourPhaseSpeedSpread.
+  ///
+  /// In en, this message translates to:
+  /// **'4P Speed Spread'**
+  String get fourPhaseSpeedSpread;
+
+  /// No description provided for @electrodeCurvesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'4P Electrode Curves'**
+  String get electrodeCurvesTitle;
+
+  /// No description provided for @electrodeCurvesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-electrode response shaping presets for beat orbit.'**
+  String get electrodeCurvesDesc;
+
+  /// No description provided for @curveLinear.
+  ///
+  /// In en, this message translates to:
+  /// **'Linear'**
+  String get curveLinear;
+
+  /// No description provided for @curveEase.
+  ///
+  /// In en, this message translates to:
+  /// **'Ease'**
+  String get curveEase;
+
+  /// No description provided for @curveBell.
+  ///
+  /// In en, this message translates to:
+  /// **'Bell'**
+  String get curveBell;
+
+  /// No description provided for @onsetBandMappingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Onset Band Mapping'**
+  String get onsetBandMappingTitle;
+
+  /// No description provided for @onsetBandMappingDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Select 1–3 frequency bands per electrode.'**
+  String get onsetBandMappingDesc;
+
+  /// No description provided for @bandSubBass.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub'**
+  String get bandSubBass;
+
+  /// No description provided for @bandBass.
+  ///
+  /// In en, this message translates to:
+  /// **'Bass'**
+  String get bandBass;
+
+  /// No description provided for @bandLowMid.
+  ///
+  /// In en, this message translates to:
+  /// **'Lo-Mid'**
+  String get bandLowMid;
+
+  /// No description provided for @bandMid.
+  ///
+  /// In en, this message translates to:
+  /// **'Mid'**
+  String get bandMid;
+
+  /// No description provided for @bandUpperMid.
+  ///
+  /// In en, this message translates to:
+  /// **'Hi-Mid'**
+  String get bandUpperMid;
+
+  /// No description provided for @bandPresence.
+  ///
+  /// In en, this message translates to:
+  /// **'Presence'**
+  String get bandPresence;
+
+  /// No description provided for @bandBrilliance.
+  ///
+  /// In en, this message translates to:
+  /// **'Brilliance'**
+  String get bandBrilliance;
+
+  /// No description provided for @showElectrodeBarsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show electrode bars on tile'**
+  String get showElectrodeBarsTitle;
+
+  /// No description provided for @showElectrodeBarsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Mini intensity bars on the home screen session tile'**
+  String get showElectrodeBarsDesc;
+
+  /// No description provided for @outputSectionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get outputSectionLabel;
+
+  /// No description provided for @liveMeterDescription3.
+  ///
+  /// In en, this message translates to:
+  /// **'Live 3-electrode intensity meter'**
+  String get liveMeterDescription3;
+
+  /// No description provided for @liveMeterDescription4.
+  ///
+  /// In en, this message translates to:
+  /// **'Live 4-electrode intensity meter'**
+  String get liveMeterDescription4;
+
+  /// No description provided for @startBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'START'**
+  String get startBtn;
 }
 
 class _AppLocalizationsDelegate
