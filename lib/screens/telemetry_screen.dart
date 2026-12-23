@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
 import '../providers/connection_provider.dart';
 import '../widgets/neumorphic_tile.dart';
 import '../widgets/shared_widgets.dart';
@@ -42,28 +43,28 @@ class TelemetryScreen extends StatelessWidget {
           // ── Overview ──
           _SectionTile(
             icon: Icons.analytics_outlined,
-            title: 'OVERVIEW',
+            title: AppLocalizations.of(context).overview,
             trailing: _ClearButton(onPressed: connection.clearTelemetry),
             children: <Widget>[
               TelemetryRow(
-                label: 'Notifications',
+                label: AppLocalizations.of(context).notifications,
                 value: '${telemetry.notificationCount}',
               ),
               TelemetryRow(
-                label: 'Rate',
+                label: AppLocalizations.of(context).rateLabel,
                 value: '${telemetry.rateHz.toStringAsFixed(1)} Hz',
               ),
               TelemetryRow(
-                label: 'Categories Seen',
+                label: AppLocalizations.of(context).categoriesSeen,
                 value:
                     '${telemetry.seenCategories}/${ConnectionProvider.totalTelemetryCategories}',
               ),
               TelemetryRow(
-                label: 'Last Category',
+                label: AppLocalizations.of(context).lastCategory,
                 value: telemetry.lastCategory,
               ),
               TelemetryRow(
-                label: 'HDLC Dropped',
+                label: AppLocalizations.of(context).hdlcDropped,
                 value: '${telemetry.hdlcDroppedFrames}',
               ),
             ],
@@ -73,35 +74,35 @@ class TelemetryScreen extends StatelessWidget {
           // ── Signal + Current Stats ──
           _SectionTile(
             icon: Icons.electric_bolt,
-            title: 'SIGNAL + CURRENT',
+            title: AppLocalizations.of(context).signalCurrent,
             children: <Widget>[
               TelemetryRow(
-                label: 'Actual Pulse',
+                label: AppLocalizations.of(context).actualPulse,
                 value:
                     '${telemetry.actualPulseFrequency.toStringAsFixed(2)} Hz',
               ),
               TelemetryRow(
-                label: 'V Drive',
+                label: AppLocalizations.of(context).vDrive,
                 value: '${telemetry.vDrive.toStringAsFixed(2)} Vpp',
               ),
               TelemetryRow(
-                label: 'Transformer Util.',
+                label: AppLocalizations.of(context).transformerUtil,
                 value:
                     '${(telemetry.transformerUtilization * 100.0).toStringAsFixed(1)}%',
               ),
               TelemetryRow(
-                label: 'Voltage Util.',
+                label: AppLocalizations.of(context).voltageUtil,
                 value:
                     '${(telemetry.voltageUtilization * 100.0).toStringAsFixed(1)}%',
               ),
               TelemetryRow(
-                label: 'Output Power',
+                label: AppLocalizations.of(context).outputPower,
                 value:
                     '${telemetry.outputPowerW.toStringAsFixed(2)} W (${telemetry.outputPowerSkinW.toStringAsFixed(2)} W skin)',
               ),
               const SizedBox(height: 6),
               _ElectrodeQuadRow(
-                label: 'RMS',
+                label: AppLocalizations.of(context).rmsLabel,
                 values: <double>[
                   telemetry.rmsA,
                   telemetry.rmsB,
@@ -112,7 +113,7 @@ class TelemetryScreen extends StatelessWidget {
                 unit: 'A',
               ),
               _ElectrodeQuadRow(
-                label: 'Peak',
+                label: AppLocalizations.of(context).peakLabel,
                 values: <double>[
                   telemetry.peakA,
                   telemetry.peakB,
@@ -129,28 +130,28 @@ class TelemetryScreen extends StatelessWidget {
           // ── System / Battery / Debug ──
           _SectionTile(
             icon: Icons.battery_charging_full,
-            title: 'SYSTEM / BATTERY',
+            title: AppLocalizations.of(context).systemBattery,
             children: <Widget>[
               TelemetryRow(
-                label: 'System Variant',
+                label: AppLocalizations.of(context).systemVariant,
                 value: telemetry.systemVariant,
               ),
               TelemetryRow(
-                label: 'STM32 Temp',
+                label: AppLocalizations.of(context).stm32Temp,
                 value: '${telemetry.systemTempStm32.toStringAsFixed(1)} °C',
               ),
               TelemetryRow(
-                label: 'Battery',
+                label: AppLocalizations.of(context).batteryLabel,
                 value:
                     '${telemetry.batteryVoltage.toStringAsFixed(2)} V, ${telemetry.batterySoc.toStringAsFixed(1)}%, wall=${telemetry.wallPowerPresent ? 'yes' : 'no'}',
               ),
               TelemetryRow(
-                label: 'Device Volume',
+                label: AppLocalizations.of(context).deviceVolume,
                 value:
                     '${(telemetry.deviceVolume * 100.0).toStringAsFixed(1)}% (${telemetry.deviceVolumeLocked ? 'locked' : 'unlocked'})',
               ),
               TelemetryRow(
-                label: 'Pressure',
+                label: AppLocalizations.of(context).pressureLabel,
                 value: '${telemetry.pressurePa.toStringAsFixed(1)} Pa',
               ),
               TelemetryRow(

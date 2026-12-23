@@ -89,7 +89,7 @@ class _PulseFreqTileState extends State<PulseFreqTile> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      isManual ? 'PULSE FREQ' : AppLocalizations.of(context).pulseTitle,
+                      isManual ? AppLocalizations.of(context).pulseFreq : AppLocalizations.of(context).pulseTitle,
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,

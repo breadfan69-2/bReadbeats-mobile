@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/haptics.dart';
+import '../l10n/app_localizations.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
 import '../providers/connection_provider.dart';
@@ -275,7 +276,7 @@ class _ManualModeScreenState extends State<ManualModeScreen> {
             Row(
               children: <Widget>[
                 _buildMiniDial(
-                  label: 'Rate',
+                  label: AppLocalizations.of(context).rateLabel,
                   valueText: '${lfoRateHz.toStringAsFixed(2)} Hz',
                   value: lfoRateHz,
                   min: 0.05,
@@ -285,7 +286,7 @@ class _ManualModeScreenState extends State<ManualModeScreen> {
                 ),
                 const SizedBox(width: 6),
                 _buildMiniDial(
-                  label: 'Depth',
+                  label: AppLocalizations.of(context).depthLabel,
                   valueText: lfoDepth.toStringAsFixed(2),
                   value: lfoDepth,
                   min: 0.0,
@@ -319,8 +320,8 @@ class _ManualModeScreenState extends State<ManualModeScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              const Text(
-                'INTENSITY',
+              Text(
+                AppLocalizations.of(context).intensityLabel,
                 style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,

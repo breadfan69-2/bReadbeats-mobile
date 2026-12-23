@@ -16,12 +16,12 @@ import '../widgets/shared_widgets.dart';
 import 'device_screen.dart';
 import 'home_screen.dart';
 
-String _getLanguageName(Locale locale) {
+String _getLanguageName(BuildContext context, Locale locale) {
   switch (locale.languageCode) {
     case 'en':
-      return 'English';
+      return AppLocalizations.of(context).english;
     case 'zh':
-      return '中文';
+      return AppLocalizations.of(context).chinese;
     default:
       return locale.languageCode;
   }
@@ -82,7 +82,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Language',
+                  AppLocalizations.of(context).language,
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -98,7 +98,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                       color: selected ? const Color(0xFF00AAFF) : Colors.white54,
                     ),
                     title: Text(
-                      _getLanguageName(locale),
+                      _getLanguageName(context, locale),
                       style: const TextStyle(color: Colors.white),
                     ),
                     selected: selected,
@@ -646,7 +646,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 if (selectedProfile != null) ...<Widget>[
                   SelectedDeviceBanner(
                     profile: selectedProfile,
-                    statusLabel: 'Editing',
+                    statusLabel: AppLocalizations.of(context).editing,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -688,21 +688,21 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
                 // ── Output mode selector ──
                 Text(
-                  'Output Mode',
+                  AppLocalizations.of(context).outputMode,
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(color: Colors.white70),
                 ),
                 const SizedBox(height: 8),
                 SegmentedButton<OutputModeSelection>(
-                  segments: const <ButtonSegment<OutputModeSelection>>[
+                  segments: <ButtonSegment<OutputModeSelection>>[
                     ButtonSegment<OutputModeSelection>(
                       value: OutputModeSelection.threePhase,
-                      label: Text('3-Phase'),
+                      label: Text(AppLocalizations.of(context).threePhase),
                     ),
                     ButtonSegment<OutputModeSelection>(
                       value: OutputModeSelection.fourPhase,
-                      label: Text('4-Phase'),
+                      label: Text(AppLocalizations.of(context).fourPhase),
                     ),
                   ],
                   selected: <OutputModeSelection>{connection.outputMode},
@@ -716,9 +716,9 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 const Divider(),
 
                 // ── Test pattern selector ──
-                const Text(
-                  'Test Pattern',
-                  style: TextStyle(
+                Text(
+                  AppLocalizations.of(context).testPattern,
+                  style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -758,7 +758,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 if (activePattern != CalibrationPattern.none) ...<Widget>[
                   const SizedBox(height: 8),
                   LabeledSlider(
-                    label: 'Speed (${speedUiValue.toStringAsFixed(2)}×)',
+                    label: AppLocalizations.of(context).speedLabel(speedUiValue.toStringAsFixed(2)),
                     value: speedUiValue,
                     min: _patternSpeedUiMin,
                     max: _patternSpeedUiMax,
@@ -775,7 +775,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 if (connection.outputMode ==
                     OutputModeSelection.threePhase) ...<Widget>[
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[0]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[0]),
                     value: cal3A,
                     min: -6.0,
                     max: 6.0,
@@ -784,7 +784,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     onChanged: connection.setCal3A,
                   ),
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[1]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[1]),
                     value: cal3B,
                     min: -6.0,
                     max: 6.0,
@@ -793,7 +793,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     onChanged: connection.setCal3B,
                   ),
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[2]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[2]),
                     value: cal3C,
                     min: -6.0,
                     max: 0.0,
@@ -803,7 +803,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                   ),
                 ] else ...<Widget>[
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[0]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[0]),
                     value: cal4A,
                     min: -6.0,
                     max: 6.0,
@@ -812,7 +812,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     onChanged: connection.setCal4A,
                   ),
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[1]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[1]),
                     value: cal4B,
                     min: -6.0,
                     max: 6.0,
@@ -821,7 +821,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     onChanged: connection.setCal4B,
                   ),
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[2]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[2]),
                     value: cal4C,
                     min: -6.0,
                     max: 6.0,
@@ -830,7 +830,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                     onChanged: connection.setCal4C,
                   ),
                   LabeledSlider(
-                    label: 'Electrode ${electrodeLabels[3]} (dB)',
+                    label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[3]),
                     value: cal4D,
                     min: -6.0,
                     max: 6.0,
@@ -843,7 +843,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
                 // ── Carrier frequency range ──
                 LabeledRangeSlider(
-                  label: 'Carrier Freq Range (Hz)',
+                  label: AppLocalizations.of(context).carrierFreqRange,
                   values: RangeValues(
                     connection.carrierMinHz,
                     connection.carrierMaxHz,
@@ -860,7 +860,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
 
                 // ── Intensity cap ──
                 LabeledSlider(
-                  label: 'Intensity Cap',
+                  label: AppLocalizations.of(context).intensityCap,
                   value: connection.intensityCap,
                   min: 0.0,
                   max: 100.0,
@@ -871,7 +871,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 const Divider(),
 
                 LabeledSlider(
-                  label: 'Tau (μs)',
+                  label: AppLocalizations.of(context).tauLabel,
                   value: connection.tauMicros,
                   min: 0.0,
                   max: 1000.0,
@@ -881,9 +881,7 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 ),
                 if (telemetry.outputResistanceConstant > 0.0) ...<Widget>[
                   const Divider(),
-                  Text(
-                    'Output stage constant: '
-                    '${telemetry.outputResistanceConstant.toStringAsFixed(0)} Ω',
+                  Text(AppLocalizations.of(context).outputConstant(telemetry.outputResistanceConstant.toStringAsFixed(0)),
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,

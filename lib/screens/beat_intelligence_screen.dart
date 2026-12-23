@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/enums.dart';
 import '../providers/connection_provider.dart';
 import '../widgets/neumorphic_tile.dart';
@@ -24,13 +25,13 @@ class BeatIntelligenceScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Row(
+                Row(
                   children: <Widget>[
-                    Icon(Icons.graphic_eq, size: 18, color: kAccentCyan),
-                    SizedBox(width: 8),
+                    const Icon(Icons.graphic_eq, size: 18, color: kAccentCyan),
+                    const SizedBox(width: 8),
                     Text(
-                      'AUDIO INTERPRETATION',
-                      style: TextStyle(
+                      AppLocalizations.of(context).audioInterpretation,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
@@ -41,26 +42,26 @@ class BeatIntelligenceScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 _ToggleRow(
-                  label: 'Tempo Hold',
-                  subtitle: 'Coast on last BPM when tempo lock drops',
+                  label: AppLocalizations.of(context).tempoHold,
+                  subtitle: AppLocalizations.of(context).tempoHoldDesc,
                   value: c.tempoUnlockHoldEnabled,
                   onChanged: c.setTempoUnlockHoldEnabled,
                 ),
                 _ToggleRow(
-                  label: 'Adaptive Lead',
-                  subtitle: 'Auto-correct phase timing from downbeat error',
+                  label: AppLocalizations.of(context).adaptiveLead,
+                  subtitle: AppLocalizations.of(context).adaptiveLeadDesc,
                   value: c.adaptiveLeadEnabled,
                   onChanged: c.setAdaptiveLeadEnabled,
                 ),
                 _ToggleRow(
-                  label: 'Hard Fill Gate',
-                  subtitle: 'Force fill/creep while the audio gate is closed',
+                  label: AppLocalizations.of(context).hardFillGate,
+                  subtitle: AppLocalizations.of(context).hardFillGateDesc,
                   value: c.hardFillGateEnabled,
                   onChanged: c.setHardFillGateEnabled,
                 ),
                 const SizedBox(height: 4),
                 LabeledSlider(
-                  label: 'Energy Response',
+                  label: AppLocalizations.of(context).energyResponse,
                   value: c.energyResponseStrength,
                   min: 0.0,
                   max: 2.0,
@@ -68,7 +69,7 @@ class BeatIntelligenceScreen extends StatelessWidget {
                   onChanged: c.setEnergyResponseStrength,
                 ),
                 LabeledSlider(
-                  label: 'Latency Offset (ms)',
+                  label: AppLocalizations.of(context).latencyOffset,
                   value: c.latencyCompensationMs,
                   min: -100.0,
                   max: 100.0,
@@ -87,13 +88,13 @@ class BeatIntelligenceScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Row(
+                  Row(
                     children: <Widget>[
-                      Icon(Icons.psychology, size: 18, color: kAccentCyan),
-                      SizedBox(width: 8),
+                      const Icon(Icons.psychology, size: 18, color: kAccentCyan),
+                      const SizedBox(width: 8),
                       Text(
-                        'ML INTELLIGENCE',
-                        style: TextStyle(
+                        AppLocalizations.of(context).mlIntelligence,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
@@ -104,9 +105,9 @@ class BeatIntelligenceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   SwitchListTile(
-                    title: const Text('Intelligence Layer'),
-                    subtitle: const Text(
-                      'ML-guided cadence hints for beat orbit speed',
+                    title: Text(AppLocalizations.of(context).intelligenceLayer),
+                    subtitle: Text(
+                      AppLocalizations.of(context).intelligenceDesc,
                       style: TextStyle(color: Colors.white38, fontSize: 12),
                     ),
                     value: c.learningEnabled,
@@ -115,7 +116,7 @@ class BeatIntelligenceScreen extends StatelessWidget {
                   ),
                   if (c.learningEnabled) ...<Widget>[
                     LabeledSlider(
-                      label: 'Intelligence Influence',
+                      label: AppLocalizations.of(context).intelligenceInfluence,
                       value: c.learningStrength,
                       min: 0.0,
                       max: 1.0,
@@ -124,7 +125,7 @@ class BeatIntelligenceScreen extends StatelessWidget {
                       minTouchDuration: const Duration(milliseconds: 180),
                     ),
                     LabeledSlider(
-                      label: 'Lead Correction Speed',
+                      label: AppLocalizations.of(context).leadCorrectionSpeed,
                       value: c.adaptiveLeadCorrectionGain,
                       min: 0.05,
                       max: 1.0,

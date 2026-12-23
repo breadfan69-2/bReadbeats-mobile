@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../audio/capture/audio_capture_platform_service.dart';
+import '../l10n/app_localizations.dart';
 import '../models/enums.dart';
 import '../providers/connection_provider.dart';
 import '../widgets/neumorphic_tile.dart';
@@ -76,9 +77,9 @@ class _AudioScreenState extends State<AudioScreen> {
                       children: <Widget>[
                         Icon(Icons.cable, size: 18, color: kAccentCyan),
                         const SizedBox(width: 8),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'SOURCE',
+                            AppLocalizations.of(context).audioSource,
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
@@ -104,7 +105,7 @@ class _AudioScreenState extends State<AudioScreen> {
                             color: kAccentCyan,
                             visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
-                            tooltip: 'Refresh app list',
+                            tooltip: AppLocalizations.of(context).audioRefreshAppList,
                           ),
                         ),
                       ],
@@ -144,7 +145,7 @@ class _AudioScreenState extends State<AudioScreen> {
                                     }
                                   },
                             icon: const Icon(Icons.mic, size: 16),
-                            label: const Text('Start'),
+                            label: Text(AppLocalizations.of(context).audioStart),
                             style: FilledButton.styleFrom(
                               backgroundColor: kAccentCyan,
                               foregroundColor: Colors.black,
@@ -166,7 +167,7 @@ class _AudioScreenState extends State<AudioScreen> {
                                   }
                                 : null,
                             icon: const Icon(Icons.stop, size: 16),
-                            label: const Text('Stop'),
+                            label: Text(AppLocalizations.of(context).audioStop),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.redAccent,
                               side: BorderSide(
@@ -219,9 +220,9 @@ class _AudioScreenState extends State<AudioScreen> {
                           color: data.gateOpen ? kAccentCyan : Colors.white38,
                         ),
                         const SizedBox(width: 8),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'LEVEL',
+                            AppLocalizations.of(context).levelTitle,
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
@@ -262,8 +263,7 @@ class _AudioScreenState extends State<AudioScreen> {
                           color: data.gateOpen ? kAccentCyan : Colors.white24,
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          'Gate ${data.gateOpen ? 'open' : 'closed'}',
+                        Text(data.gateOpen? AppLocalizations.of(context).gateOpen: AppLocalizations.of(context).gateClosed,
                           style: TextStyle(
                             fontSize: 11,
                             color: data.gateOpen
@@ -285,12 +285,12 @@ class _AudioScreenState extends State<AudioScreen> {
                       ],
                     ),
                     if (data.noSource)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          'Select an app above to start capture.',
+                          AppLocalizations.of(context).selectAppToStartCapture,
                           style:
-                              TextStyle(color: Colors.orange, fontSize: 11),
+                              const TextStyle(color: Colors.orange, fontSize: 11),
                         ),
                       ),
                     if (data.blocked)
@@ -298,7 +298,7 @@ class _AudioScreenState extends State<AudioScreen> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
                           data.blockedMsg ??
-                              'Selected app appears blocked or silent.',
+                              AppLocalizations.of(context).selectedAppBlockedOrSilent,
                           style: const TextStyle(
                               color: Colors.redAccent, fontSize: 11),
                         ),
@@ -316,13 +316,13 @@ class _AudioScreenState extends State<AudioScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Row(
+                Row(
                   children: <Widget>[
-                    Icon(Icons.tune, size: 18, color: kAccentCyan),
-                    SizedBox(width: 8),
+                    const Icon(Icons.tune, size: 18, color: kAccentCyan),
+                    const SizedBox(width: 8),
                     Text(
-                      'MONITORING',
-                      style: TextStyle(
+                      AppLocalizations.of(context).audioMonitoring,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
@@ -333,14 +333,14 @@ class _AudioScreenState extends State<AudioScreen> {
                 ),
                 const SizedBox(height: 10),
                 LabeledSlider(
-                  label: 'Sensitivity',
+                  label: AppLocalizations.of(context).sensitivity,
                   value: c.sensitivity,
                   min: 0.0,
                   max: 1.0,
                   onChanged: c.setSensitivity,
                 ),
                 LabeledRangeSlider(
-                  label: 'Bass Monitor (Hz)',
+                  label: AppLocalizations.of(context).bassMonitorHz,
                   values:
                       RangeValues(c.bassMonitorLowHz, c.bassMonitorHighHz),
                   min: 20.0,
@@ -353,7 +353,7 @@ class _AudioScreenState extends State<AudioScreen> {
                 if (c.stimMode == StimMode.onset) ...<Widget>[
                   const SizedBox(height: 8),
                   LabeledRangeSlider(
-                    label: 'Onset Sensitivity Window',
+                    label: AppLocalizations.of(context).onsetSensitivityWindow,
                     values: RangeValues(
                         c.onsetSensitivityMin, c.onsetSensitivityMax),
                     min: 0.0,
@@ -365,7 +365,7 @@ class _AudioScreenState extends State<AudioScreen> {
                     },
                   ),
                   LabeledSlider(
-                    label: 'Onset Smoothing',
+                    label: AppLocalizations.of(context).onsetSmoothing,
                     value: c.onsetSmoothing,
                     min: 0.0,
                     max: 100.0,
@@ -429,7 +429,7 @@ class _AppPickerRow extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                'SELECT APP TO CAPTURE',
+                AppLocalizations.of(context).selectAppToCapture,
                 style: const TextStyle(
                   color: Colors.white54,
                   fontSize: 11,

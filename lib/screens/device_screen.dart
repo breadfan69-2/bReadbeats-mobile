@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../providers/connection_provider.dart';
@@ -91,10 +92,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
     _syncInputs(connection);
 
     return DetailScreenScaffold(
-      title: 'Device Connection',
+      title: AppLocalizations.of(context).deviceConnection,
       actions: <Widget>[
         IconButton(
-          tooltip: 'Add device',
+          tooltip: AppLocalizations.of(context).deviceAdd,
           onPressed: connection.canChangeSelectedDeviceProfile
               ? () => _showAddDeviceDialog(connection)
               : null,
@@ -175,11 +176,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
             ),
           SwitchListTile(
-            title: const Text('Enable IMU sensor streaming'),
+            title: Text(AppLocalizations.of(context).enableImuSensorStreaming),
             subtitle: Text(
-              'LSM6DSOX on-device sensors. Applies on next session start. '
-              'Capability: ${connection.telemetryImuCapabilityStatus} • '
-              'Status: ${connection.telemetryImuStreamingStatus}',
+              AppLocalizations.of(context).imuSensorsDesc(connection.telemetryImuCapabilityStatus, connection.telemetryImuStreamingStatus),
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 12,
@@ -211,7 +210,7 @@ class _SavedDevicesSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'Saved Devices',
+          AppLocalizations.of(context).savedDevices,
           style: textTheme.titleSmall?.copyWith(
             color: Colors.white,
             fontWeight: FontWeight.w700,
@@ -331,7 +330,7 @@ class _AddDeviceDialogState extends State<_AddDeviceDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: const Color(0xFF1A1A2E),
-      title: const Text('Add Device'),
+      title: Text(AppLocalizations.of(context).deviceAdd),
       content: SizedBox(
         width: 420,
         child: Column(

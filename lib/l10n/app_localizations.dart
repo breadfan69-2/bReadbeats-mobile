@@ -110,41 +110,41 @@ abstract class AppLocalizations {
   /// **'AUDIO'**
   String get audioTitle;
 
+  /// No description provided for @audioSource.
+  ///
+  /// In en, this message translates to:
+  /// **'SOURCE'**
+  String get audioSource;
+
+  /// No description provided for @audioRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get audioRefresh;
+
+  /// No description provided for @audioRefreshAppList.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh app list'**
+  String get audioRefreshAppList;
+
+  /// No description provided for @audioStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get audioStart;
+
+  /// No description provided for @audioStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get audioStop;
+
   /// No description provided for @audioNoSource.
   ///
   /// In en, this message translates to:
   /// **'No source'**
   String get audioNoSource;
-
-  /// No description provided for @deviceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'DEVICE'**
-  String get deviceTitle;
-
-  /// No description provided for @deviceDisconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnected'**
-  String get deviceDisconnected;
-
-  /// No description provided for @deviceConnecting.
-  ///
-  /// In en, this message translates to:
-  /// **'Connecting...'**
-  String get deviceConnecting;
-
-  /// No description provided for @deviceConnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Connected'**
-  String get deviceConnected;
-
-  /// No description provided for @deviceError.
-  ///
-  /// In en, this message translates to:
-  /// **'Error'**
-  String get deviceError;
 
   /// No description provided for @brainTitle.
   ///
@@ -182,35 +182,35 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get brainOff;
 
-  /// No description provided for @telemetryTitle.
+  /// No description provided for @deviceTitle.
   ///
   /// In en, this message translates to:
-  /// **'TELEMETRY'**
-  String get telemetryTitle;
+  /// **'DEVICE'**
+  String get deviceTitle;
 
-  /// No description provided for @carrierFreqTitle.
+  /// No description provided for @deviceDisconnected.
   ///
   /// In en, this message translates to:
-  /// **'CARRIER FREQ'**
-  String get carrierFreqTitle;
+  /// **'Disconnected'**
+  String get deviceDisconnected;
 
-  /// No description provided for @carrierFreqUnit.
+  /// No description provided for @deviceConnecting.
   ///
   /// In en, this message translates to:
-  /// **'{value} Hz'**
-  String carrierFreqUnit(int value);
+  /// **'Connecting...'**
+  String get deviceConnecting;
 
-  /// No description provided for @pulseTitle.
+  /// No description provided for @deviceConnected.
   ///
   /// In en, this message translates to:
-  /// **'PULSE (auto)'**
-  String get pulseTitle;
+  /// **'Connected'**
+  String get deviceConnected;
 
-  /// No description provided for @pulseUnit.
+  /// No description provided for @deviceError.
   ///
   /// In en, this message translates to:
-  /// **'{value} Hz'**
-  String pulseUnit(String value);
+  /// **'Error'**
+  String get deviceError;
 
   /// No description provided for @pickAudioSource.
   ///
@@ -230,11 +230,701 @@ abstract class AppLocalizations {
   /// **'Audio capture failed — check your source.'**
   String get audioCaptureFailed;
 
-  /// No description provided for @fix.
+  /// No description provided for @levelTitle.
   ///
   /// In en, this message translates to:
-  /// **'Fix'**
-  String get fix;
+  /// **'LEVEL'**
+  String get levelTitle;
+
+  /// No description provided for @gateOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Gate open'**
+  String get gateOpen;
+
+  /// No description provided for @gateClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Gate closed'**
+  String get gateClosed;
+
+  /// No description provided for @selectAppToStartCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an app above to start capture.'**
+  String get selectAppToStartCapture;
+
+  /// No description provided for @selectedAppBlockedOrSilent.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected app appears blocked or silent.'**
+  String get selectedAppBlockedOrSilent;
+
+  /// No description provided for @audioMonitoring.
+  ///
+  /// In en, this message translates to:
+  /// **'MONITORING'**
+  String get audioMonitoring;
+
+  /// No description provided for @sensitivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensitivity'**
+  String get sensitivity;
+
+  /// No description provided for @bassMonitorHz.
+  ///
+  /// In en, this message translates to:
+  /// **'Bass Monitor (Hz)'**
+  String get bassMonitorHz;
+
+  /// No description provided for @onsetSensitivityWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Onset Sensitivity Window'**
+  String get onsetSensitivityWindow;
+
+  /// No description provided for @onsetSmoothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Onset Smoothing'**
+  String get onsetSmoothing;
+
+  /// No description provided for @noAppsFoundRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps found — tap refresh'**
+  String get noAppsFoundRefresh;
+
+  /// No description provided for @selectApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Select app…'**
+  String get selectApp;
+
+  /// No description provided for @selectAppToCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'SELECT APP TO CAPTURE'**
+  String get selectAppToCapture;
+
+  /// No description provided for @audioCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio Capture'**
+  String get audioCapture;
+
+  /// No description provided for @deviceAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add device'**
+  String get deviceAdd;
+
+  /// No description provided for @devicePortLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get devicePortLabel;
+
+  /// No description provided for @deviceConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Device Connection'**
+  String get deviceConnection;
+
+  /// No description provided for @electrodeLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Electrode {electrodeLabel} (dB)'**
+  String electrodeLabels(Object electrodeLabel);
+
+  /// No description provided for @fwPrettyBoard.
+  ///
+  /// In en, this message translates to:
+  /// **'FW {pretty}  •  {board}'**
+  String fwPrettyBoard(Object board, Object pretty);
+
+  /// No description provided for @enableImuSensorStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable IMU sensor streaming'**
+  String get enableImuSensorStreaming;
+
+  /// No description provided for @imuSensorsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'LSM6DSOX on-device sensors. Applies on next session start. Capability: {imuCapabilityStatus} • Status: {imuStreamingStatus}'**
+  String imuSensorsDesc(Object imuCapabilityStatus, Object imuStreamingStatus);
+
+  /// No description provided for @calibrationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CALIBRATION'**
+  String get calibrationTitle;
+
+  /// No description provided for @threePhaseCalibration.
+  ///
+  /// In en, this message translates to:
+  /// **'3-Phase Calibration'**
+  String get threePhaseCalibration;
+
+  /// No description provided for @fourPhaseCalibration.
+  ///
+  /// In en, this message translates to:
+  /// **'4-Phase Calibration'**
+  String get fourPhaseCalibration;
+
+  /// No description provided for @outputMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Output Mode'**
+  String get outputMode;
+
+  /// No description provided for @testPattern.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Pattern'**
+  String get testPattern;
+
+  /// No description provided for @speedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed ({value}×)'**
+  String speedLabel(Object value);
+
+  /// No description provided for @carrierFreqTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'CARRIER FREQ'**
+  String get carrierFreqTitle;
+
+  /// No description provided for @carrierFreqRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Carrier Freq Range (Hz)'**
+  String get carrierFreqRange;
+
+  /// No description provided for @calibrationPatternUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Calibration pattern unavailable while music capture is active'**
+  String get calibrationPatternUnavailable;
+
+  /// No description provided for @intensityCap.
+  ///
+  /// In en, this message translates to:
+  /// **'Intensity Cap'**
+  String get intensityCap;
+
+  /// No description provided for @tauLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Tau (μs)'**
+  String get tauLabel;
+
+  /// No description provided for @outputConstant.
+  ///
+  /// In en, this message translates to:
+  /// **'Output stage constant: {value} Ω'**
+  String outputConstant(Object value);
+
+  /// No description provided for @editing.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing'**
+  String get editing;
+
+  /// No description provided for @playing.
+  ///
+  /// In en, this message translates to:
+  /// **'PLAYING'**
+  String get playing;
+
+  /// No description provided for @patternNone.
+  ///
+  /// In en, this message translates to:
+  /// **'PATTERN'**
+  String get patternNone;
+
+  /// No description provided for @patternCircleCW.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle (CW)'**
+  String get patternCircleCW;
+
+  /// No description provided for @patternCircleCCW.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle (CCW)'**
+  String get patternCircleCCW;
+
+  /// No description provided for @pattern1234.
+  ///
+  /// In en, this message translates to:
+  /// **'1→2→3→4'**
+  String get pattern1234;
+
+  /// No description provided for @pattern4321.
+  ///
+  /// In en, this message translates to:
+  /// **'4→3→2→1'**
+  String get pattern4321;
+
+  /// No description provided for @manualModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MANUAL MODE'**
+  String get manualModeTitle;
+
+  /// No description provided for @playBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get playBtn;
+
+  /// No description provided for @stopBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get stopBtn;
+
+  /// No description provided for @intensityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Intensity'**
+  String get intensityLabel;
+
+  /// No description provided for @axisLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Axis'**
+  String get axisLabel;
+
+  /// No description provided for @telemetryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'TELEMETRY'**
+  String get telemetryTitle;
+
+  /// No description provided for @overview.
+  ///
+  /// In en, this message translates to:
+  /// **'OVERVIEW'**
+  String get overview;
+
+  /// No description provided for @signalCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'SIGNAL + CURRENT'**
+  String get signalCurrent;
+
+  /// No description provided for @systemBattery.
+  ///
+  /// In en, this message translates to:
+  /// **'SYSTEM / BATTERY'**
+  String get systemBattery;
+
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// No description provided for @rateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate'**
+  String get rateLabel;
+
+  /// No description provided for @depthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Depth'**
+  String get depthLabel;
+
+  /// No description provided for @categoriesSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories Seen'**
+  String get categoriesSeen;
+
+  /// No description provided for @lastCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Last Category'**
+  String get lastCategory;
+
+  /// No description provided for @hdlcDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'HDLC Dropped'**
+  String get hdlcDropped;
+
+  /// No description provided for @actualPulse.
+  ///
+  /// In en, this message translates to:
+  /// **'Actual Pulse'**
+  String get actualPulse;
+
+  /// No description provided for @vDrive.
+  ///
+  /// In en, this message translates to:
+  /// **'V Drive'**
+  String get vDrive;
+
+  /// No description provided for @transformerUtil.
+  ///
+  /// In en, this message translates to:
+  /// **'Transformer Util.'**
+  String get transformerUtil;
+
+  /// No description provided for @voltageUtil.
+  ///
+  /// In en, this message translates to:
+  /// **'Voltage Util.'**
+  String get voltageUtil;
+
+  /// No description provided for @outputPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Output Power'**
+  String get outputPower;
+
+  /// No description provided for @rmsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'RMS'**
+  String get rmsLabel;
+
+  /// No description provided for @peakLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak'**
+  String get peakLabel;
+
+  /// No description provided for @systemVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'System Variant'**
+  String get systemVariant;
+
+  /// No description provided for @stm32Temp.
+  ///
+  /// In en, this message translates to:
+  /// **'STM32 Temp'**
+  String get stm32Temp;
+
+  /// No description provided for @batteryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery'**
+  String get batteryLabel;
+
+  /// No description provided for @deviceVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Device Volume'**
+  String get deviceVolume;
+
+  /// No description provided for @pressureLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pressure'**
+  String get pressureLabel;
+
+  /// No description provided for @beatIntelligenceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'BEAT INTELLIGENCE'**
+  String get beatIntelligenceTitle;
+
+  /// No description provided for @audioInterpretation.
+  ///
+  /// In en, this message translates to:
+  /// **'AUDIO INTERPRETATION'**
+  String get audioInterpretation;
+
+  /// No description provided for @tempoHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Tempo Hold'**
+  String get tempoHold;
+
+  /// No description provided for @tempoHoldDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Coast on last BPM when tempo lock drops'**
+  String get tempoHoldDesc;
+
+  /// No description provided for @adaptiveLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive Lead'**
+  String get adaptiveLead;
+
+  /// No description provided for @adaptiveLeadDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-correct phase timing from downbeat error'**
+  String get adaptiveLeadDesc;
+
+  /// No description provided for @hardFillGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Hard Fill Gate'**
+  String get hardFillGate;
+
+  /// No description provided for @hardFillGateDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Force fill/creep while the audio gate is closed'**
+  String get hardFillGateDesc;
+
+  /// No description provided for @energyResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Energy Response'**
+  String get energyResponse;
+
+  /// No description provided for @latencyOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Latency Offset (ms)'**
+  String get latencyOffset;
+
+  /// No description provided for @mlIntelligence.
+  ///
+  /// In en, this message translates to:
+  /// **'ML INTELLIGENCE'**
+  String get mlIntelligence;
+
+  /// No description provided for @intelligenceLayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Intelligence Layer'**
+  String get intelligenceLayer;
+
+  /// No description provided for @intelligenceDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'ML-guided cadence hints for beat orbit speed'**
+  String get intelligenceDesc;
+
+  /// No description provided for @intelligenceInfluence.
+  ///
+  /// In en, this message translates to:
+  /// **'Intelligence Influence'**
+  String get intelligenceInfluence;
+
+  /// No description provided for @leadCorrectionSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Lead Correction Speed'**
+  String get leadCorrectionSpeed;
+
+  /// No description provided for @waveformTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WAVEFORM'**
+  String get waveformTitle;
+
+  /// No description provided for @carrierFreqLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Carrier Frequency (Hz)'**
+  String get carrierFreqLabel;
+
+  /// No description provided for @autoMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (music)'**
+  String get autoMode;
+
+  /// No description provided for @manualModeText.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get manualModeText;
+
+  /// No description provided for @pulseFreqLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulse Frequency (Hz)'**
+  String get pulseFreqLabel;
+
+  /// No description provided for @pulseRangeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulse Range (Hz)'**
+  String get pulseRangeLabel;
+
+  /// No description provided for @pulseWidthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulse Width (cycles)'**
+  String get pulseWidthLabel;
+
+  /// No description provided for @pulseRiseTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulse Rise Time (cycles)'**
+  String get pulseRiseTimeLabel;
+
+  /// No description provided for @pulseIntervalRandom.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulse Interval Random (%)'**
+  String get pulseIntervalRandom;
+
+  /// No description provided for @bassInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Bass: {value} Hz'**
+  String bassInfo(Object value);
+
+  /// No description provided for @pulseFreq.
+  ///
+  /// In en, this message translates to:
+  /// **'PULSE FREQ'**
+  String get pulseFreq;
+
+  /// No description provided for @pulseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'PULSE (auto)'**
+  String get pulseTitle;
+
+  /// No description provided for @pulseInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulse → {value} Hz'**
+  String pulseInfo(Object value);
+
+  /// No description provided for @rangeInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Range: {min} – {max} Hz\n(Adjust range in Calibration)'**
+  String rangeInfo(Object max, Object min);
+
+  /// No description provided for @securityWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Network Security Warning'**
+  String get securityWarning;
+
+  /// No description provided for @networkSecurityDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'This app communicates with your FOC-Stim device over unencrypted WiFi. Do not use on public or shared networks.\n\nAn attacker on the same network could intercept or inject device commands.'**
+  String get networkSecurityDesc;
+
+  /// No description provided for @enterIpInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the IP address of your FOC-Stim device. You can find it in the device\'s WiFi settings. Saved devices can be reused here without retyping the endpoint.'**
+  String get enterIpInfo;
+
+  /// No description provided for @savedDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Devices'**
+  String get savedDevices;
+
+  /// No description provided for @noSavedDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved devices yet. Use Add Device to save more than one endpoint during setup.'**
+  String get noSavedDevices;
+
+  /// No description provided for @selectedDeviceAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get selectedDeviceAdd;
+
+  /// No description provided for @editingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing'**
+  String get editingLabel;
+
+  /// No description provided for @testConnectionBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Connection'**
+  String get testConnectionBtn;
+
+  /// No description provided for @disconnectBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get disconnectBtn;
+
+  /// No description provided for @threePhase.
+  ///
+  /// In en, this message translates to:
+  /// **'3-Phase'**
+  String get threePhase;
+
+  /// No description provided for @fourPhase.
+  ///
+  /// In en, this message translates to:
+  /// **'4-Phase'**
+  String get fourPhase;
+
+  /// No description provided for @connectionDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get connectionDisconnected;
+
+  /// No description provided for @connectionConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting...'**
+  String get connectionConnecting;
+
+  /// No description provided for @connectionConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get connectionConnected;
+
+  /// No description provided for @connectionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get connectionError;
+
+  /// No description provided for @refreshBtn.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get refreshBtn;
+
+  /// No description provided for @hostHistoryPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Try common hosts like 192.168.1.x or your device\'s IP'**
+  String get hostHistoryPlaceholder;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @english.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get english;
+
+  /// No description provided for @chinese.
+  ///
+  /// In en, this message translates to:
+  /// **'中文'**
+  String get chinese;
 }
 
 class _AppLocalizationsDelegate

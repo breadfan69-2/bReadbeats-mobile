@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
@@ -185,8 +186,8 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
     return DetailScreenScaffold(
       title: connection.outputMode == OutputModeSelection.threePhase
-          ? '3-Phase Calibration'
-          : '4-Phase Calibration',
+          ? AppLocalizations.of(context).threePhaseCalibration
+          : AppLocalizations.of(context).fourPhaseCalibration,
       child: CustomScrollView(
         slivers: <Widget>[
           SliverToBoxAdapter(
@@ -197,7 +198,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   if (selectedProfile != null) ...<Widget>[
                     SelectedDeviceBanner(
                       profile: selectedProfile,
-                      statusLabel: 'Editing',
+                      statusLabel: AppLocalizations.of(context).editing,
                       message:
                           'Electrode calibration values on this screen apply only to this saved device. Pattern controls remain shared.',
                     ),
@@ -244,21 +245,21 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
                   // ── Output mode selector ──
                   Text(
-                    'Output Mode',
+                    AppLocalizations.of(context).outputMode,
                     style: Theme.of(
                       context,
                     ).textTheme.titleSmall?.copyWith(color: Colors.white70),
                   ),
                   const SizedBox(height: 8),
                   SegmentedButton<OutputModeSelection>(
-                    segments: const <ButtonSegment<OutputModeSelection>>[
+                    segments: <ButtonSegment<OutputModeSelection>>[
                       ButtonSegment<OutputModeSelection>(
                         value: OutputModeSelection.threePhase,
-                        label: Text('3-Phase'),
+                        label: Text(AppLocalizations.of(context).threePhase),
                       ),
                       ButtonSegment<OutputModeSelection>(
                         value: OutputModeSelection.fourPhase,
-                        label: Text('4-Phase'),
+                        label: Text(AppLocalizations.of(context).fourPhase),
                       ),
                     ],
                     selected: <OutputModeSelection>{connection.outputMode},
@@ -272,8 +273,8 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   const Divider(),
 
                   // ── Test pattern selector ──
-                  const Text(
-                    'Test Pattern',
+                  Text(
+                    AppLocalizations.of(context).testPattern,
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 13,
@@ -310,9 +311,9 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                               connection.captureRunning &&
                               connection.sessionRunning) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Calibration pattern unavailable while music capture is active',
+                                  AppLocalizations.of(context).calibrationPatternUnavailable,
                                 ),
                               ),
                             );
@@ -343,7 +344,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   if (connection.outputMode ==
                       OutputModeSelection.threePhase) ...<Widget>[
                     LabeledSlider(
-                      label: 'Electrode ${electrodeLabels[0]} (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[0]),
                       value: cal3A,
                       min: -6.0,
                       max: 6.0,
@@ -352,7 +353,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       onChanged: connection.setCal3A,
                     ),
                     LabeledSlider(
-                      label: 'Electrode ${electrodeLabels[1]} (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[1]),
                       value: cal3B,
                       min: -6.0,
                       max: 6.0,
@@ -361,7 +362,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       onChanged: connection.setCal3B,
                     ),
                     LabeledSlider(
-                      label: 'Electrode ${electrodeLabels[2]} (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels(electrodeLabels[2]),
                       value: cal3C,
                       min: -6.0,
                       max: 0.0,
@@ -371,7 +372,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                     ),
                   ] else ...<Widget>[
                     LabeledSlider(
-                      label: 'Electrode A (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels('A'),
                       value: cal4A,
                       min: -6.0,
                       max: 6.0,
@@ -380,7 +381,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       onChanged: connection.setCal4A,
                     ),
                     LabeledSlider(
-                      label: 'Electrode B (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels('B'),
                       value: cal4B,
                       min: -6.0,
                       max: 6.0,
@@ -389,7 +390,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       onChanged: connection.setCal4B,
                     ),
                     LabeledSlider(
-                      label: 'Electrode C (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels('C'),
                       value: cal4C,
                       min: -6.0,
                       max: 6.0,
@@ -398,7 +399,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                       onChanged: connection.setCal4C,
                     ),
                     LabeledSlider(
-                      label: 'Electrode D (dB)',
+                      label: AppLocalizations.of(context).electrodeLabels('D'),
                       value: cal4D,
                       min: -6.0,
                       max: 6.0,
@@ -411,7 +412,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
                   // ── Carrier frequency range ──
                   LabeledRangeSlider(
-                    label: 'Carrier Freq Range (Hz)',
+                    label: AppLocalizations.of(context).carrierFreqRange,
                     values: RangeValues(
                       connection.carrierMinHz,
                       connection.carrierMaxHz,
@@ -428,7 +429,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
                   // ── Intensity cap ──
                   LabeledSlider(
-                    label: 'Intensity Cap',
+                    label: AppLocalizations.of(context).intensityCap,
                     value: connection.intensityCap,
                     min: 0.0,
                     max: 100.0,
@@ -439,7 +440,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   const Divider(),
 
                   LabeledSlider(
-                    label: 'Tau (μs)',
+                    label: AppLocalizations.of(context).tauLabel,
                     value: connection.tauMicros,
                     min: 0.0,
                     max: 1000.0,
@@ -450,8 +451,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
                   if (telemetry.outputResistanceConstant > 0.0) ...<Widget>[
                     const Divider(),
                     Text(
-                      'Output stage constant: '
-                      '${telemetry.outputResistanceConstant.toStringAsFixed(0)} Ω',
+                      AppLocalizations.of(context).outputConstant(telemetry.outputResistanceConstant.toStringAsFixed(0)),
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,

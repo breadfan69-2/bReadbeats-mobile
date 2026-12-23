@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../models/device_models.dart';
 import '../../models/enums.dart';
 import '../../providers/connection_provider.dart';
@@ -20,20 +21,20 @@ class SessionTile extends StatelessWidget {
   final Future<void> Function() onToggleSession;
   final VoidCallback onOpenDetail;
 
-  static String _calibrationPatternLabel(CalibrationPattern pattern) {
+  static String _calibrationPatternLabel(BuildContext context, CalibrationPattern pattern) {
     switch (pattern) {
       case CalibrationPattern.circle:
-        return 'CIRCLE (CW)';
+        return AppLocalizations.of(context).patternCircleCW;
       case CalibrationPattern.circleReverse:
-        return 'CIRCLE (CCW)';
+        return AppLocalizations.of(context).patternCircleCCW;
       case CalibrationPattern.sequential1234:
-        return '1→2→3→4';
+        return AppLocalizations.of(context).pattern1234;
       case CalibrationPattern.sequential4321:
-        return '4→3→2→1';
+        return AppLocalizations.of(context).pattern4321;
       case CalibrationPattern.manual:
-        return 'MANUAL';
+        return AppLocalizations.of(context).manualModeTitle;
       case CalibrationPattern.none:
-        return 'PATTERN';
+        return AppLocalizations.of(context).patternNone;
     }
   }
 
@@ -94,11 +95,11 @@ class SessionTile extends StatelessWidget {
                             text: data.sessionRunning
                                 ? (data.calibrationPattern !=
                                           CalibrationPattern.none
-                                      ? SessionTile._calibrationPatternLabel(
+                                      ? SessionTile._calibrationPatternLabel(context,
                                           data.calibrationPattern,
                                         )
-                                      : 'PLAYING')
-                                : 'PATTERN',
+                                      : AppLocalizations.of(context).playing)
+                                : AppLocalizations.of(context).patternNone,
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
