@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../audio/capture/audio_capture_platform_service.dart';
+import '../l10n/app_localizations.dart';
+import '../main.dart';  // Import for setAppLocale
 import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
@@ -36,10 +39,91 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+String _getLanguageName(Locale locale) {
+  switch (locale.languageCode) {
+    case 'en':
+      return 'English';
+    case 'zh':
+      return '中文';
+    default:
+      return locale.languageCode;
+  }
+}
+
 class _HomeScreenState extends State<HomeScreen> {
   int _debugBuildCount = 0;
   int _debugBuildWindowStartMs = 0;
   bool _sessionStartInProgress = false;
+
+  final List<Locale> _supportedLocales = [
+    const Locale('en'),
+    const Locale('zh'),
+  ];
+
+  Future<void> _showLanguagePicker() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? savedLang = prefs.getString('app_locale');
+    Locale locale = savedLang != null ? Locale(savedLang) : const Locale('zh');
+
+    var index = [const Locale('en'), const Locale('zh')].indexWhere(
+      (l) => l.languageCode == locale.languageCode,
+    );
+
+    if (index == -1) {
+      index = 0;
+    }
+
+    await showModalBottomSheet<Locale>(
+      context: context,
+      backgroundColor: kNeumorphicBase,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Language',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...[const Locale('en'), const Locale('zh')].map<Widget>((Locale locale) {
+                  final bool selected = savedLang == locale.languageCode;
+                  return ListTile(
+                    leading: Icon(
+                      selected ? Icons.check_circle : Icons.circle_outlined,
+                      color: selected ? kAccentCyan : Colors.white54,
+                    ),
+                    title: Text(
+                      _getLanguageName(locale),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    selected: selected,
+                    selectedTileColor: kAccentCyan.withValues(alpha: 0.12),
+                    onTap: () async {
+                      await setAppLocale(locale);
+                      if (!context.mounted) return;
+                      Navigator.pop(context);
+                    },
+                  );
+                }).toList(),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   void _recordBuildProbe() {
     if (!kDebugMode) {
@@ -62,9 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _push(Widget screen) {
-    Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute<void>(builder: (_) => screen));
+    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   void _pushReplacement(Widget screen) {
@@ -103,9 +185,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
                     child: Row(
                       children: <Widget>[
-                        const Text(
-                          'Pick audio source',
-                          style: TextStyle(
+                        Text(
+                          AppLocalizations.of(context).pickAudioSource,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
                             fontSize: 16,
@@ -129,12 +211,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   if (apps.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
+                    Padding(
+                      padding: const EdgeInsets.all(24),
                       child: Text(
-                        'No capturable apps found.\nOpen a music player first.',
+                        AppLocalizations.of(context).noCapturableApps,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white54),
+                        style: const TextStyle(color: Colors.white54),
                       ),
                     )
                   else
@@ -230,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Audio capture / projection permission issue — send to audio screen.
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Audio capture failed — check your source.'),
+            content: Text(AppLocalizations.of(context).audioCaptureFailed),
             action: SnackBarAction(
               label: 'Fix',
               onPressed: () => _push(const AudioScreen()),
@@ -277,6 +359,38 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: kNeumorphicBase,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.menu),
+          onPressed: () {
+            // Keep menu button for future use or remove if not needed
+          },
+        ),
+        title: Row(
+          children: <Widget>[
+            Text(
+              AppLocalizations.of(context).appTitle,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          IconButton(
+            icon: Icon(
+              Icons.language,
+              color: kAccentCyan,
+            ),
+            onPressed: _showLanguagePicker,
+            tooltip: 'Change language',
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

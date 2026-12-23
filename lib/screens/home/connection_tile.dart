@@ -7,6 +7,7 @@ import '../../widgets/battery_indicator.dart';
 import '../../widgets/neumorphic_tile.dart';
 import '../../widgets/volume_indicator.dart';
 import 'tile_button.dart';
+import '../../l10n/app_localizations.dart';
 
 class ConnectionTile extends StatelessWidget {
   const ConnectionTile({required this.onOpenDetail, super.key});
@@ -38,10 +39,10 @@ class ConnectionTile extends StatelessWidget {
         telemetryDeviceVolume: c.telemetryDeviceVolume,
         telemetryDeviceVolumeLocked: c.telemetryDeviceVolumeLocked,
       ),
-      builder: (_, data, _) {
+      builder: (context, data, _) {
         final bool selectedConnected =
             data.selectedConnectionState == FocstimConnectionState.connected;
-        final String summaryLabel = _summaryLabel(
+        final String summaryLabel = _summaryLabel( context: context,
           connectionState: data.connectionState,
           selectedConnectionState: data.selectedConnectionState,
           connectedRuntimeCount: data.connectedRuntimeCount,
@@ -70,9 +71,9 @@ class ConnectionTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
-                'DEVICE',
-                style: TextStyle(
+              Text(
+                AppLocalizations.of(context).deviceTitle,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
@@ -119,16 +120,18 @@ class ConnectionTile extends StatelessWidget {
     };
   }
 
-  static String _connectionLabel(FocstimConnectionState state) {
+  static String _connectionLabel(BuildContext context, FocstimConnectionState state) {
+    final l10n = AppLocalizations.of(context);
     return switch (state) {
-      FocstimConnectionState.disconnected => 'Disconnected',
-      FocstimConnectionState.connecting => 'Connecting...',
-      FocstimConnectionState.connected => 'Connected',
-      FocstimConnectionState.error => 'Error',
+      FocstimConnectionState.disconnected => l10n.deviceDisconnected,
+      FocstimConnectionState.connecting => l10n.deviceConnecting,
+      FocstimConnectionState.connected => l10n.deviceConnected,
+      FocstimConnectionState.error => l10n.deviceError,
     };
   }
 
   static String _summaryLabel({
+    required BuildContext context,
     required FocstimConnectionState connectionState,
     required FocstimConnectionState selectedConnectionState,
     required int connectedRuntimeCount,
@@ -140,7 +143,7 @@ class ConnectionTile extends StatelessWidget {
         return '1 connected elsewhere';
       }
 
-      final String selectedLabel = _connectionLabel(
+      final String selectedLabel = _connectionLabel(context,
         selectedConnectionState,
       ).toLowerCase();
       return '$connectedRuntimeCount connected • selected $selectedLabel';
@@ -152,6 +155,6 @@ class ConnectionTile extends StatelessWidget {
           : '$connectingRuntimeCount devices connecting';
     }
 
-    return _connectionLabel(connectionState);
+    return _connectionLabel(context, connectionState);
   }
 }

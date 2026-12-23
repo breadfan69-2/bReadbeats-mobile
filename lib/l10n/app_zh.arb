@@ -1,0 +1,48 @@
+{
+  "@@locale": "zh",
+
+  "appTitle": "bReadbeats",
+
+  "audioTitle": "音频",
+  "audioNoSource": "无音源",
+
+  "deviceTitle": "设备",
+  "deviceDisconnected": "未连接",
+  "deviceConnecting": "连接中...",
+  "deviceConnected": "已连接",
+  "deviceError": "错误",
+
+  "brainTitle": "脑波",
+  "brainLearning": "学习",
+  "brainTempoHold": "节奏保持",
+  "brainAdaptiveLead": "自适应引导",
+  "brainHardFillGate": "硬填充门",
+  "brainOff": "关闭",
+
+  "telemetryTitle": "遥测",
+
+  "carrierFreqTitle": "载波频率",
+  "carrierFreqUnit": "{value} 赫兹",
+  "@carrierFreqUnit": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+
+  "pulseTitle": "脉冲（自动）",
+  "pulseUnit": "{value} 赫兹",
+  "@pulseUnit": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+
+  "pickAudioSource": "选择音频源",
+  "noCapturableApps": "未找到可捕获的应用。\n请先打开音乐播放器。",
+  "audioCaptureFailed": "音频捕获失败 — 请检查音源。",
+  "fix": "修复"
+}

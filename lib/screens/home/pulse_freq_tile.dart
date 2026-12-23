@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/haptics.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/connection_provider.dart';
 import '../../widgets/neumorphic_tile.dart';
 import 'tile_button.dart';
@@ -88,7 +89,7 @@ class _PulseFreqTileState extends State<PulseFreqTile> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      isManual ? 'PULSE FREQ' : 'PULSE (auto)',
+                      isManual ? 'PULSE FREQ' : AppLocalizations.of(context).pulseTitle,
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,

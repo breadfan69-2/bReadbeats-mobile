@@ -6,6 +6,7 @@ import '../../models/device_models.dart';
 import '../../providers/connection_provider.dart';
 import '../../widgets/neumorphic_tile.dart';
 import 'tile_button.dart';
+import '../../l10n/app_localizations.dart';
 
 // Pages: 0=R(Ω), 1=X(Ω), 2=RMS(A), 3=Peak(A), 4=Power
 const int _kPageCount = 5;
@@ -85,9 +86,9 @@ class _TelemetryTileState extends State<TelemetryTile> {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
-                'TELEMETRY',
-                style: TextStyle(
+              Text(
+                AppLocalizations.of(context).telemetryTitle,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                   fontSize: 13,

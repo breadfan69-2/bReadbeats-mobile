@@ -1,0 +1,51 @@
+{
+  "@@locale": "en",
+
+  "appTitle": "bReadbeats",
+  "@appTitle": {
+    "description": "Application title"
+  },
+
+  "audioTitle": "AUDIO",
+  "audioNoSource": "No source",
+
+  "deviceTitle": "DEVICE",
+  "deviceDisconnected": "Disconnected",
+  "deviceConnecting": "Connecting...",
+  "deviceConnected": "Connected",
+  "deviceError": "Error",
+
+  "brainTitle": "BRAIN",
+  "brainLearning": "Learning",
+  "brainTempoHold": "Tempo Hold",
+  "brainAdaptiveLead": "Adaptive Lead",
+  "brainHardFillGate": "Hard Fill Gate",
+  "brainOff": "Off",
+
+  "telemetryTitle": "TELEMETRY",
+
+  "carrierFreqTitle": "CARRIER FREQ",
+  "carrierFreqUnit": "{value} Hz",
+  "@carrierFreqUnit": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+
+  "pulseTitle": "PULSE (auto)",
+  "pulseUnit": "{value} Hz",
+  "@pulseUnit": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+
+  "pickAudioSource": "Pick audio source",
+  "noCapturableApps": "No capturable apps found.\nOpen a music player first.",
+  "audioCaptureFailed": "Audio capture failed — check your source.",
+  "fix": "Fix"
+}

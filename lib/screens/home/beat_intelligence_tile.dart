@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/connection_provider.dart';
 import '../../widgets/neumorphic_tile.dart';
 import 'tile_button.dart';
+import '../../l10n/app_localizations.dart';
 
 class BeatIntelligenceTile extends StatelessWidget {
   const BeatIntelligenceTile({
@@ -40,15 +41,15 @@ class BeatIntelligenceTile extends StatelessWidget {
             data.hardFillGateEnabled;
 
         final List<String> activeNames = <String>[
-          if (data.learningEnabled) 'Learning',
-          if (data.tempoUnlockHoldEnabled) 'Tempo Hold',
-          if (data.adaptiveLeadEnabled) 'Adaptive Lead',
-          if (data.hardFillGateEnabled) 'Hard Fill Gate',
+          if (data.learningEnabled) AppLocalizations.of(context).brainLearning,
+          if (data.tempoUnlockHoldEnabled) AppLocalizations.of(context).brainTempoHold,
+          if (data.adaptiveLeadEnabled) AppLocalizations.of(context).brainAdaptiveLead,
+          if (data.hardFillGateEnabled) AppLocalizations.of(context).brainHardFillGate,
         ];
 
         final String subtitle = activeNames.isNotEmpty
             ? activeNames.join(' · ')
-            : 'Off';
+            : AppLocalizations.of(context).brainOff;
 
         return NeumorphicTile(
           depth: 5,
@@ -73,9 +74,9 @@ class BeatIntelligenceTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
-                'BRAIN',
-                style: TextStyle(
+              Text(
+                AppLocalizations.of(context).brainTitle,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                   fontSize: 13,

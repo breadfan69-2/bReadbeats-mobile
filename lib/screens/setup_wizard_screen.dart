@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/haptics.dart';
+import '../l10n/app_localizations.dart';
+import '../main.dart';  // Import for setAppLocale
 import '../models/device_profile.dart';
 import '../models/device_models.dart';
 import '../models/enums.dart';
@@ -13,6 +15,17 @@ import '../widgets/phase_visualizer.dart';
 import '../widgets/shared_widgets.dart';
 import 'device_screen.dart';
 import 'home_screen.dart';
+
+String _getLanguageName(Locale locale) {
+  switch (locale.languageCode) {
+    case 'en':
+      return 'English';
+    case 'zh':
+      return '中文';
+    default:
+      return locale.languageCode;
+  }
+}
 
 /// First-launch setup wizard shown once before [HomeScreen].
 ///
@@ -27,6 +40,11 @@ class SetupWizardScreen extends StatefulWidget {
 }
 
 class _SetupWizardScreenState extends State<SetupWizardScreen> {
+  final List<Locale> _supportedLocales = [
+    const Locale('en'),
+    const Locale('zh'),
+  ];
+
   int _step = 0;
   static const int _totalSteps = 3;
   static const Duration _sliderMinTouchDuration = Duration(milliseconds: 180);
@@ -36,6 +54,70 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
   late final TextEditingController _portController;
   late final FocusNode _hostFocusNode;
   late final FocusNode _portFocusNode;
+
+  Future<void> _showLanguagePicker() async {
+    final String? savedLang = (await SharedPreferences.getInstance()).getString('app_locale');
+    Locale locale = savedLang != null ? Locale(savedLang) : const Locale('zh');
+
+    var index = [const Locale('en'), const Locale('zh')].indexWhere(
+      (l) => l.languageCode == locale.languageCode,
+    );
+
+    if (index == -1) {
+      index = 0;
+    }
+
+    await showModalBottomSheet<Locale>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Language',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...[const Locale('en'), const Locale('zh')].map<Widget>((Locale locale) {
+                  final bool selected = savedLang == locale.languageCode;
+                  return ListTile(
+                    leading: Icon(
+                      selected ? Icons.check_circle : Icons.circle_outlined,
+                      color: selected ? const Color(0xFF00AAFF) : Colors.white54,
+                    ),
+                    title: Text(
+                      _getLanguageName(locale),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    selected: selected,
+                    selectedTileColor: const Color(0xFF00AAFF).withValues(alpha: 0.12),
+                    onTap: () async {
+                      await setAppLocale(locale);
+                      if (!context.mounted) return;
+                      Navigator.pop(context);
+                    },
+                  );
+                }).toList(),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   static const double _patternSpeedUiToRpsScale = 0.25;
   static const double _patternSpeedUiMin = 0.2;
@@ -258,13 +340,18 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
         title: Text(_title),
         actions: <Widget>[
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.only(right: 8),
             child: Center(
               child: Text(
                 'Step ${_step + 1} of $_totalSteps',
                 style: const TextStyle(color: Colors.white38, fontSize: 13),
               ),
             ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.language, color: Color(0xFF00AAFF)),
+            onPressed: _showLanguagePicker,
+            tooltip: 'Change language',
           ),
         ],
         elevation: 0,

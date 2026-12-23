@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/haptics.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/connection_provider.dart';
 import '../../widgets/neumorphic_tile.dart';
 import 'tile_button.dart';
@@ -73,10 +74,10 @@ class _CarrierFreqTileState extends State<CarrierFreqTile> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'CARRIER FREQ',
-                      style: TextStyle(
+                      AppLocalizations.of(context).carrierFreqTitle,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
                         fontSize: 13,

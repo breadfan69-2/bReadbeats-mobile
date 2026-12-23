@@ -9,6 +9,7 @@ import '../../services/media_control_service.dart';
 import '../../widgets/embossed_media_icon.dart';
 import '../../widgets/neumorphic_tile.dart';
 import 'tile_button.dart';
+import '../../l10n/app_localizations.dart';
 
 class AudioTile extends StatelessWidget {
   const AudioTile({
@@ -37,9 +38,9 @@ class AudioTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Text(
-                    'AUDIO',
-                    style: TextStyle(
+                  Text(
+                    AppLocalizations.of(context).audioTitle,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
@@ -47,7 +48,7 @@ class AudioTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    app?.appName ?? 'No source',
+                    app?.appName ?? AppLocalizations.of(context).audioNoSource,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: app != null ? kAccentCyan : Colors.white38,
