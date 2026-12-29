@@ -93,6 +93,87 @@ void main() {
     expect(transport.startSignalCalls, 1);
     controller.stopWatchdog();
   });
+
+  test(
+    'stopSignalKeepConnection stops the signal without disconnecting',
+    () async {
+      final _FakeTransport transport = _FakeTransport(
+        _firmware(2, 0, revision: 3),
+      );
+      final SessionController controller = SessionController(
+        transport: transport,
+      );
+      await controller.prepareAndStartSignal(
+        host: '127.0.0.1',
+        port: 55533,
+        outputMode: OutputModeSelection.threePhase,
+        beforeStartSignal: () async {},
+        onConnectionLost: () {},
+      );
+      controller.markConnectionState(FocstimConnectionState.connected);
+      final int disconnectsAfterStart = transport.disconnectCalls;
+
+      await controller.stopSignalKeepConnection();
+
+      expect(transport.stopSignalCalls, 1);
+      expect(transport.disconnectCalls, disconnectsAfterStart);
+      expect(controller.sessionRunning, isFalse);
+    },
+  );
+
+  test('stopSignalSession still tears the transport down', () async {
+    final _FakeTransport transport = _FakeTransport(
+      _firmware(2, 0, revision: 3),
+    );
+    final SessionController controller = SessionController(
+      transport: transport,
+    );
+    await controller.prepareAndStartSignal(
+      host: '127.0.0.1',
+      port: 55533,
+      outputMode: OutputModeSelection.threePhase,
+      beforeStartSignal: () async {},
+      onConnectionLost: () {},
+    );
+    controller.markConnectionState(FocstimConnectionState.connected);
+    final int disconnectsAfterStart = transport.disconnectCalls;
+
+    await controller.stopSignalSession();
+
+    expect(transport.stopSignalCalls, 1);
+    expect(transport.disconnectCalls, disconnectsAfterStart + 1);
+    expect(controller.sessionRunning, isFalse);
+  });
+
+  test(
+    'stopSignalKeepConnection disconnects when the stop cannot be confirmed',
+    () async {
+      final _FakeTransport transport = _FakeTransport(
+        _firmware(2, 0, revision: 3),
+      );
+      final SessionController controller = SessionController(
+        transport: transport,
+      );
+      await controller.prepareAndStartSignal(
+        host: '127.0.0.1',
+        port: 55533,
+        outputMode: OutputModeSelection.threePhase,
+        beforeStartSignal: () async {},
+        onConnectionLost: () {},
+      );
+      controller.markConnectionState(FocstimConnectionState.connected);
+      final int disconnectsAfterStart = transport.disconnectCalls;
+      transport.failStopSignal = true;
+
+      await expectLater(
+        controller.stopSignalKeepConnection(),
+        throwsA(isA<Exception>()),
+      );
+
+      expect(transport.disconnectCalls, disconnectsAfterStart + 1);
+      expect(controller.sessionRunning, isFalse);
+    },
+  );
 }
 
 msg.ResponseFirmwareVersion _firmware(
@@ -122,6 +203,10 @@ class _FakeTransport implements DeviceTransport {
 
   final msg.ResponseFirmwareVersion firmwareResponse;
   int startSignalCalls = 0;
+  int stopSignalCalls = 0;
+  int disconnectCalls = 0;
+  bool failStopSignal = false;
+  bool _connected = true;
 
   @override
   Stream<rpc.Notification> get notifications => const Stream.empty();
@@ -130,16 +215,21 @@ class _FakeTransport implements DeviceTransport {
   @override
   int get lastResponseMs => DateTime.now().millisecondsSinceEpoch;
   @override
-  bool get isConnected => true;
+  bool get isConnected => _connected;
 
   @override
   Future<void> connect(
     String host,
     int port, {
     Duration timeout = const Duration(seconds: 5),
-  }) async {}
+  }) async {
+    _connected = true;
+  }
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    disconnectCalls++;
+    _connected = false;
+  }
   @override
   Future<msg.ResponseFirmwareVersion> getFirmwareVersion() async =>
       firmwareResponse;
@@ -158,7 +248,12 @@ class _FakeTransport implements DeviceTransport {
   }
 
   @override
-  Future<void> stopSignal() async {}
+  Future<void> stopSignal() async {
+    stopSignalCalls++;
+    if (failStopSignal) {
+      throw Exception('stop failed');
+    }
+  }
   @override
   Future<void> startLsm6dsox({
     double imuSamplerateHz = 104.0,

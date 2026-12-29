@@ -158,6 +158,10 @@ class DeviceRuntime {
     return sessionController.stopSignalSession();
   }
 
+  Future<void> stopSignalKeepConnection() {
+    return sessionController.stopSignalKeepConnection();
+  }
+
   void handleConnectionLost() {
     sessionController.handleConnectionLost();
   }

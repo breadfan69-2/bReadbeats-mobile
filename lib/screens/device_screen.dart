@@ -402,6 +402,8 @@ class _SavedDeviceTile extends StatelessWidget {
     final runtime = connection.runtimeForProfile(profile.id);
     final bool connected =
         runtime?.connectionState == FocstimConnectionState.connected;
+    final bool connecting =
+        runtime?.connectionState == FocstimConnectionState.connecting;
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -455,6 +457,11 @@ class _SavedDeviceTile extends StatelessWidget {
                 label: 'Connected',
                 color: const Color(0xFF2E933C),
               )
+            else if (connecting)
+              const _SavedDeviceStatusChip(
+                label: 'Connecting',
+                color: Color(0xFFF0A202),
+              )
             else if (!canSelect)
               const _SavedDeviceStatusChip(
                 label: 'Busy',
@@ -466,6 +473,24 @@ class _SavedDeviceTile extends StatelessWidget {
                 color: Theme.of(context).colorScheme.primary,
               ),
             const SizedBox(width: 4),
+            if (connected)
+              IconButton(
+                icon: const Icon(Icons.link_off, size: 18),
+                color: Colors.white54,
+                tooltip: 'Disconnect device',
+                onPressed: connection.anySessionRunning
+                    ? null
+                    : () => connection.disconnectProfile(profile.id),
+              )
+            else if (!connecting)
+              IconButton(
+                icon: const Icon(Icons.link, size: 18),
+                color: Colors.white54,
+                tooltip: 'Connect device',
+                onPressed: connection.anySessionRunning
+                    ? null
+                    : () => connection.connectProfile(profile.id),
+              ),
             IconButton(
               icon: const Icon(Icons.delete_outline, size: 18),
               color: Colors.white30,

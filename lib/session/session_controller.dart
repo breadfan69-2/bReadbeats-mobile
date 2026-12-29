@@ -109,10 +109,21 @@ class SessionController {
     _startWatchdog(onConnectionLost: onConnectionLost);
   }
 
-  Future<void> stopSignalSession() async {
+  /// Stop signal generation and tear the transport down. Used for explicit
+  /// disconnect / delete / abort paths.
+  Future<void> stopSignalSession() => _stopSignal(disconnectAfter: true);
+
+  /// Zero all axes, stop signal generation, and stop IMU streaming while
+  /// keeping the transport connection open. If the stop cannot be confirmed
+  /// cleanly, the transport is disconnected as a safety fallback.
+  Future<void> stopSignalKeepConnection() =>
+      _stopSignal(disconnectAfter: false);
+
+  Future<void> _stopSignal({required bool disconnectAfter}) async {
     stopWatchdog();
     _sessionRunning = false;
 
+    bool stoppedCleanly = false;
     try {
       if (_connectionState == FocstimConnectionState.connected) {
         await _transport.zeroAllAxes();
@@ -121,8 +132,11 @@ class SessionController {
       } else {
         _imuStreamingRequested = false;
       }
+      stoppedCleanly = true;
     } finally {
-      await _transport.disconnect();
+      if (disconnectAfter || !stoppedCleanly) {
+        await _transport.disconnect();
+      }
     }
   }
 

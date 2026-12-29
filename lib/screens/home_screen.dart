@@ -18,6 +18,7 @@ import '../screens/home/beat_intelligence_tile.dart';
 import '../screens/home/calibration_tile.dart';
 import '../screens/home/carrier_freq_tile.dart';
 import '../screens/home/connection_tile.dart';
+import '../screens/home/devices_section.dart';
 import '../screens/home/manual_mode_tile.dart';
 import '../screens/home/pulse_freq_tile.dart';
 import '../screens/home/session_tile.dart';
@@ -345,89 +346,25 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 14),
             ConnectionTile(onOpenDetail: () => _push(const DeviceScreen())),
             const SizedBox(height: 12),
-            Selector<
-              ConnectionProvider,
-              ({DeviceProfile? selected, List<DeviceProfile> profiles})
-            >(
-              selector: (_, ConnectionProvider c) => (
-                selected: c.selectedDeviceProfile,
-                profiles: c.savedDeviceProfiles,
-              ),
-              shouldRebuild: (previous, next) =>
-                  previous.selected != next.selected ||
-                  !listEquals(previous.profiles, next.profiles),
-              builder: (_, data, _) {
-                final DeviceProfile? selectedDevice = data.selected;
-                if (selectedDevice == null) {
-                  return const SizedBox.shrink();
+            const SizedBox(height: 12),
+            DevicesSection(
+              onOpenDeviceDetail: () => _push(const DeviceScreen()),
+              onOpenCalibration: (DeviceProfile profile) async {
+                final ConnectionProvider c = context.read<ConnectionProvider>();
+                await c.selectSavedDeviceProfile(profile.id);
+                if (!mounted) {
+                  return;
                 }
-                final List<DeviceProfile> profiles = data.profiles;
-                final bool canCycle = profiles.length > 1;
-                void cycleDevice() {
-                  if (!canCycle) return;
-                  final int idx = profiles.indexWhere(
-                    (DeviceProfile p) => p.id == selectedDevice.id,
-                  );
-                  final int nextIdx = (idx + 1) % profiles.length;
-                  unawaited(
-                    context.read<ConnectionProvider>().selectSavedDeviceProfile(
-                      profiles[nextIdx].id,
-                    ),
-                  );
-                }
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      onTap: canCycle ? cycleDevice : null,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: kAccentCyan.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: kAccentCyan.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            const Icon(
-                              Icons.tune,
-                              size: 16,
-                              color: kAccentCyan,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Selected: ${selectedDevice.displayName}',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (canCycle)
-                              const Icon(
-                                Icons.swap_horiz,
-                                size: 16,
-                                color: kAccentCyan,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
+                _push(const CalibrationScreen());
               },
+              onConnectProfile: (DeviceProfile profile) =>
+                  context.read<ConnectionProvider>().connectProfile(profile.id),
+              onDisconnectProfile: (DeviceProfile profile) =>
+                  context.read<ConnectionProvider>().disconnectProfile(
+                    profile.id,
+                  ),
             ),
+            const SizedBox(height: 12),
             CarrierFreqTile(onOpenDetail: () => _push(const WaveformScreen())),
             const SizedBox(height: 12),
             Row(

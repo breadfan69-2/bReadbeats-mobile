@@ -60,6 +60,12 @@ class ConnectionProvider extends ChangeNotifier {
   final DeviceProfileStore _deviceProfileStore;
   final FocstimApiService Function() _apiFactory;
   final Map<String, DeviceRuntime> _deviceRuntimes = <String, DeviceRuntime>{};
+  final Set<String> _playGroupProfileIds = <String>{};
+
+  /// Reserved registry key for a live runtime that is not mapped to a saved
+  /// profile (e.g. a typed endpoint that was connected before being saved).
+  /// Profile ids always contain a ':', so this key cannot collide.
+  static const String _unprofiledRuntimeKey = '__unprofiled__';
   late DeviceRuntime _selectedRuntime;
   final CaptureController _captureController;
   final AudioCaptureManager _audioCaptureManager = AudioCaptureManager();
@@ -173,7 +179,8 @@ class ConnectionProvider extends ChangeNotifier {
   }
 
   bool get canChangeSelectedDeviceProfile =>
-      connectionState != FocstimConnectionState.connecting;
+      connectionState != FocstimConnectionState.connecting &&
+      !_hasAnyRunningSession;
   String? get _userSettingsKeyPrefix => _selectedDeviceProfileId;
 
   Set<DeviceRuntime> get _allKnownRuntimes => <DeviceRuntime>{
@@ -183,6 +190,72 @@ class ConnectionProvider extends ChangeNotifier {
 
   bool get _hasAnyRunningSession =>
       _allKnownRuntimes.any((DeviceRuntime runtime) => runtime.sessionRunning);
+
+  bool isProfileInPlayGroup(String profileId) =>
+      _playGroupProfileIds.contains(profileId.trim());
+
+  List<String> get playGroupProfileIds =>
+      List<String>.unmodifiable(_playGroupProfileIds);
+
+  /// Adds or removes a saved device from the play group. Membership changes
+  /// only via explicit user action; it is never altered by Stop or by a
+  /// dropped connection.
+  Future<void> setProfileInPlayGroup(String profileId, bool included) async {
+    final String id = profileId.trim();
+    if (id.isEmpty) {
+      return;
+    }
+    final bool changed = included
+        ? _playGroupProfileIds.add(id)
+        : _playGroupProfileIds.remove(id);
+    if (!changed) {
+      return;
+    }
+    await _persistPlayGroup();
+    notifyListeners();
+  }
+
+  Future<void> _persistPlayGroup() async {
+    try {
+      final SharedPreferences prefs = await _getPrefs();
+      await _deviceProfileStore.savePlayGroup(
+        _playGroupProfileIds,
+        prefs: prefs,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[ConnectionProvider] Failed to persist play group: '
+        '$error\n$stackTrace',
+      );
+    }
+  }
+
+  Future<void> _removeProfileFromPlayGroup(String? profileId) async {
+    final String? id = profileId?.trim();
+    if (id == null || id.isEmpty) {
+      return;
+    }
+    if (_playGroupProfileIds.remove(id)) {
+      await _persistPlayGroup();
+    }
+  }
+
+  Future<void> _addStartedRuntimesToPlayGroup(
+    List<DeviceRuntime> startedRuntimes,
+  ) async {
+    bool changed = false;
+    for (final DeviceRuntime runtime in startedRuntimes) {
+      final String? profileId = runtime.profile?.id;
+      if (profileId != null &&
+          profileId.isNotEmpty &&
+          _playGroupProfileIds.add(profileId)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      await _persistPlayGroup();
+    }
+  }
 
   List<DeviceRuntime> _runningRuntimes() {
     return _allKnownRuntimes
@@ -196,6 +269,19 @@ class ConnectionProvider extends ChangeNotifier {
     final LinkedHashSet<DeviceRuntime> runtimes =
         LinkedHashSet<DeviceRuntime>();
     runtimes.add(_selectedRuntime);
+    // Play-group members are reconnected regardless of their current
+    // connection state so a device that dropped while idle comes back.
+    for (final String profileId in _playGroupProfileIds) {
+      final DeviceProfile? profile = _deviceProfileById(profileId);
+      if (profile == null) {
+        continue;
+      }
+      final DeviceRuntime runtime = _runtimeForProfile(profile);
+      if (!identical(runtime, _selectedRuntime)) {
+        runtimes.add(runtime);
+      }
+    }
+    // Preserve the existing "pick up newly connected devices" behavior.
     for (final DeviceRuntime runtime in _allKnownRuntimes) {
       if (identical(runtime, _selectedRuntime)) {
         continue;
@@ -324,6 +410,11 @@ class ConnectionProvider extends ChangeNotifier {
   TelemetryState get telemetryState => _deviceRuntime.telemetryState;
 
   String? lastError;
+
+  /// Non-fatal warning for play-group devices that failed to reconnect on the
+  /// last start. Kept visible across successful heartbeat ticks (which
+  /// otherwise clear [lastError]) until the next start or stop.
+  String? _reconnectWarning;
   FocstimFirmwareVersion? get firmware => _deviceRuntime.firmware;
   FocstimCapabilities? get capabilities => _deviceRuntime.capabilities;
 
@@ -1000,12 +1091,16 @@ class ConnectionProvider extends ChangeNotifier {
 
   Future<void> deleteDeviceProfile(String profileId) async {
     final DeviceRuntime? runtime = runtimeForProfile(profileId);
-    if (runtime != null && runtime.sessionRunning) {
-      await stopSession();
-    } else if (runtime != null &&
-        runtime.connectionState == FocstimConnectionState.connected) {
-      await runtime.disconnect();
+    if (runtime != null) {
+      if (runtime.sessionRunning) {
+        await stopSession();
+      }
+      if (runtime.connectionState == FocstimConnectionState.connected ||
+          runtime.connectionState == FocstimConnectionState.connecting) {
+        await runtime.disconnect().catchError((_) {});
+      }
     }
+    await _removeProfileFromPlayGroup(profileId);
     final SharedPreferences prefs = await _getPrefs();
     final DeviceProfileStoreSnapshot snapshot = await _deviceProfileStore
         .removeProfile(profileId, prefs: prefs);
@@ -1640,6 +1735,21 @@ class ConnectionProvider extends ChangeNotifier {
           ) ||
           shouldNotify;
 
+      final Set<String> storedPlayGroup = await _deviceProfileStore
+          .loadPlayGroup(prefs: prefs);
+      final Set<String> knownProfileIds = profileSnapshot.profiles
+          .map((DeviceProfile profile) => profile.id)
+          .toSet();
+      final Set<String> restoredPlayGroup = storedPlayGroup
+          .where(knownProfileIds.contains)
+          .toSet();
+      if (!setEquals(_playGroupProfileIds, restoredPlayGroup)) {
+        _playGroupProfileIds
+          ..clear()
+          ..addAll(restoredPlayGroup);
+        shouldNotify = true;
+      }
+
       if (profileSnapshot.selectedProfile == null) {
         final String? savedHost = prefs.getString(UserSettings.prefsHostKey);
         if (savedHost != null && savedHost.trim().isNotEmpty) {
@@ -1760,16 +1870,20 @@ class ConnectionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistConnectionSettings() async {
+  Future<void> _persistConnectionSettings({
+    String? hostOverride,
+    int? portOverride,
+  }) async {
     try {
       final SharedPreferences prefs = await _getPrefs();
-      final String normalizedHost = host.trim();
+      final String normalizedHost = (hostOverride ?? host).trim();
+      final int effectivePort = portOverride ?? port;
       await prefs.setString(UserSettings.prefsHostKey, normalizedHost);
-      await prefs.setInt(UserSettings.prefsPortKey, port);
+      await prefs.setInt(UserSettings.prefsPortKey, effectivePort);
       if (normalizedHost.isNotEmpty) {
         final DeviceProfileStoreSnapshot snapshot = await _deviceProfileStore
             .upsertProfile(
-              DeviceProfile.create(host: normalizedHost, port: port),
+              DeviceProfile.create(host: normalizedHost, port: effectivePort),
               prefs: prefs,
             );
         await _applyDeviceProfileSnapshot(
@@ -1892,20 +2006,55 @@ class ConnectionProvider extends ChangeNotifier {
     );
   }
 
+  bool _isRuntimeLive(DeviceRuntime runtime) {
+    return runtime.sessionRunning ||
+        runtime.connectionState == FocstimConnectionState.connected ||
+        runtime.connectionState == FocstimConnectionState.connecting;
+  }
+
+  /// Whether the currently selected runtime can be re-pointed at [incoming]
+  /// without hijacking a live connection to a different endpoint.
+  bool _canAdoptSelectedRuntimeFor(DeviceProfile incoming) {
+    final DeviceProfile? current = _selectedRuntime.profile;
+    if (current == null || current.id == incoming.id) {
+      return true;
+    }
+    if (identical(_deviceRuntimes[incoming.id], _selectedRuntime)) {
+      return true;
+    }
+    return _selectedRuntime.connectionState ==
+            FocstimConnectionState.disconnected &&
+        !_selectedRuntime.sessionRunning;
+  }
+
   Future<void> _switchSelectedRuntime(DeviceRuntime nextRuntime) async {
     if (identical(nextRuntime, _selectedRuntime)) {
       return;
     }
     final DeviceRuntime previousRuntime = _selectedRuntime;
     _selectedRuntime = nextRuntime;
-    if (!_deviceRuntimes.values.any(
+    if (_deviceRuntimes.values.any(
       (DeviceRuntime runtime) => identical(runtime, previousRuntime),
     )) {
-      await previousRuntime.cancelTransportStreams();
-      await previousRuntime.disconnect();
-      previousRuntime.dispose();
-      await previousRuntime.transport.dispose();
+      return;
     }
+    if (_isRuntimeLive(previousRuntime)) {
+      // Never tear down a live connection implicitly: keep the previous
+      // runtime registered so it stays part of the known runtimes.
+      final String registrationKey =
+          previousRuntime.profile?.id ?? _unprofiledRuntimeKey;
+      final DeviceRuntime? occupant = _deviceRuntimes[registrationKey];
+      if (occupant == null || identical(occupant, previousRuntime)) {
+        _deviceRuntimes[registrationKey] = previousRuntime;
+      } else {
+        _deviceRuntimes[_unprofiledRuntimeKey] = previousRuntime;
+      }
+      return;
+    }
+    await previousRuntime.cancelTransportStreams();
+    await previousRuntime.disconnect();
+    previousRuntime.dispose();
+    await previousRuntime.transport.dispose();
   }
 
   Future<void> _syncRuntimeRegistry(
@@ -1919,6 +2068,9 @@ class ConnectionProvider extends ChangeNotifier {
     final List<MapEntry<String, DeviceRuntime>> staleEntries = _deviceRuntimes
         .entries
         .where((MapEntry<String, DeviceRuntime> entry) {
+          if (entry.key == _unprofiledRuntimeKey) {
+            return false;
+          }
           return !nextProfileIds.contains(entry.key);
         })
         .toList(growable: false);
@@ -1928,17 +2080,37 @@ class ConnectionProvider extends ChangeNotifier {
       if (identical(entry.value, _selectedRuntime)) {
         continue;
       }
-      await entry.value.cancelTransportStreams();
-      await entry.value.disconnect();
-      entry.value.dispose();
-      await entry.value.transport.dispose();
+      final DeviceRuntime runtime = entry.value;
+      if (_isRuntimeLive(runtime)) {
+        // Never dispose a live connection implicitly.
+        _deviceRuntimes[_unprofiledRuntimeKey] = runtime;
+        continue;
+      }
+      await runtime.cancelTransportStreams();
+      await runtime.disconnect();
+      runtime.dispose();
+      await runtime.transport.dispose();
+    }
+
+    final DeviceRuntime? detachedRuntime =
+        _deviceRuntimes[_unprofiledRuntimeKey];
+    if (detachedRuntime != null &&
+        !identical(detachedRuntime, _selectedRuntime) &&
+        !_isRuntimeLive(detachedRuntime)) {
+      _deviceRuntimes.remove(_unprofiledRuntimeKey);
+      await detachedRuntime.cancelTransportStreams();
+      detachedRuntime.dispose();
+      await detachedRuntime.transport.dispose();
     }
 
     final DeviceProfile? selectedProfile = snapshot.selectedProfile;
     if (preferSelectedRuntime && selectedProfile != null) {
       final DeviceProfile? previousProfile = _selectedRuntime.profile;
       final DeviceRuntime? mappedRuntime = _deviceRuntimes[selectedProfile.id];
-      if (mappedRuntime == null || identical(mappedRuntime, _selectedRuntime)) {
+      final bool canReuseSelectedRuntime =
+          mappedRuntime == null || identical(mappedRuntime, _selectedRuntime);
+      if (canReuseSelectedRuntime &&
+          _canAdoptSelectedRuntimeFor(selectedProfile)) {
         if (previousProfile != null &&
             previousProfile.id != selectedProfile.id &&
             identical(_deviceRuntimes[previousProfile.id], _selectedRuntime)) {
@@ -2184,12 +2356,15 @@ class ConnectionProvider extends ChangeNotifier {
   /// Connect to the device without starting signal generation. Used by the
   /// "Test Connection" button on DeviceScreen to verify reachability and read firmware.
   Future<void> testConnect() async {
-    if (sessionRunning) return;
+    if (anySessionRunning) return;
     try {
       lastError = null;
       await _persistConnectionSettings();
       await _addHostToHistory(host.trim());
-      await _deviceRuntime.connectOnly(host: host, port: port);
+      await _deviceRuntime.connectOnly(
+        host: _runtimeHost(_deviceRuntime),
+        port: _runtimePort(_deviceRuntime),
+      );
       Haptics.light();
       notifyListeners();
     } catch (error) {
@@ -2200,15 +2375,58 @@ class ConnectionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> disconnect() async {
-    if (_deviceRuntime.sessionRunning) {
-      await stopSession(emitHaptic: false);
-    } else {
-      _deviceRuntime.stopWatchdog();
-      _deviceRuntime.resetButtonState(resetMute: true);
-      _deviceRuntime.markSessionRunning(false);
-      await _deviceRuntime.disconnect();
+  /// Connects a specific saved device without touching the selected profile.
+  Future<void> connectProfile(String profileId) async {
+    if (anySessionRunning) {
+      return;
     }
+    final DeviceProfile? profile = _deviceProfileById(profileId);
+    if (profile == null) {
+      return;
+    }
+    final DeviceRuntime runtime = _runtimeForProfile(profile);
+    try {
+      lastError = null;
+      await runtime.connectOnly(host: profile.host, port: profile.port);
+      Haptics.light();
+    } catch (error) {
+      lastError = error.toString();
+      Haptics.errorDouble();
+    }
+    notifyListeners();
+  }
+
+  /// Disconnects a specific saved device and removes it from the play group.
+  Future<void> disconnectProfile(String profileId) async {
+    final DeviceProfile? profile = _deviceProfileById(profileId);
+    if (profile == null) {
+      return;
+    }
+    final DeviceRuntime runtime = _runtimeForProfile(profile);
+    if (runtime.sessionRunning) {
+      await stopSession(emitHaptic: false);
+    }
+    runtime.stopWatchdog();
+    runtime.resetButtonState(resetMute: true);
+    runtime.markSessionRunning(false);
+    await runtime.disconnect().catchError((_) {});
+    await _removeProfileFromPlayGroup(profile.id);
+    Haptics.disconnectDouble();
+    notifyListeners();
+  }
+
+  Future<void> disconnect() async {
+    final DeviceRuntime runtime = _deviceRuntime;
+    if (runtime.sessionRunning) {
+      await stopSession(emitHaptic: false);
+    }
+    runtime.stopWatchdog();
+    runtime.resetButtonState(resetMute: true);
+    runtime.markSessionRunning(false);
+    await runtime.disconnect();
+    await _removeProfileFromPlayGroup(
+      _selectedDeviceProfileId ?? runtime.profile?.id,
+    );
     Haptics.disconnectDouble();
   }
 
@@ -2291,10 +2509,21 @@ class ConnectionProvider extends ChangeNotifier {
     return _startSessionInternal(enableAudioCapture: false);
   }
 
+  void _resetRuntimeAfterFailedStart(DeviceRuntime runtime) {
+    runtime.clearSessionClock();
+    runtime.stopWatchdog();
+    runtime.resetButtonState(resetMute: true);
+    runtime.resetImuState();
+    runtime.markSessionRunning(false);
+    runtime.resetMotionActivity();
+  }
+
   Future<void> _startSessionInternal({required bool enableAudioCapture}) async {
     final SharedPreferences prefs = await _getPrefs();
+    _reconnectWarning = null;
     final List<DeviceRuntime> targetRuntimes = _sessionStartTargets();
     final List<DeviceRuntime> startedRuntimes = <DeviceRuntime>[];
+    final List<String> failedReconnects = <String>[];
     bool sharedBeforeStartCompleted = false;
 
     for (final DeviceRuntime runtime in targetRuntimes) {
@@ -2305,33 +2534,52 @@ class ConnectionProvider extends ChangeNotifier {
       runtime.resetTelemetry();
     }
 
-    try {
-      for (final DeviceRuntime runtime in targetRuntimes) {
-        await runtime.prepareAndStartSignal(
-          host: _runtimeHost(runtime),
-          port: _runtimePort(runtime),
-          outputMode: outputMode,
-          enableImuStreaming: imuStreamingEnabled,
-          beforeStartSignal: () async {
-            if (!sharedBeforeStartCompleted) {
-              await _persistConnectionSettings();
-              if (enableAudioCapture) {
-                await startAudioCapture(emitHaptic: false);
-              }
-              sharedBeforeStartCompleted = true;
+    Future<void> startRuntime(DeviceRuntime runtime) async {
+      await runtime.prepareAndStartSignal(
+        host: _runtimeHost(runtime),
+        port: _runtimePort(runtime),
+        outputMode: outputMode,
+        enableImuStreaming: imuStreamingEnabled,
+        beforeStartSignal: () async {
+          if (!sharedBeforeStartCompleted) {
+            await _persistConnectionSettings(
+              hostOverride: _runtimeHost(runtime),
+              portOverride: _runtimePort(runtime),
+            );
+            if (enableAudioCapture) {
+              await startAudioCapture(emitHaptic: false);
             }
-            await _addHostToHistory(_runtimeHost(runtime).trim());
-            await _primeSessionParametersForStart(runtime: runtime);
-          },
-          onConnectionLost: () {
-            _handleConnectionLost(runtime);
-          },
-        );
-        runtime.resetButtonState(resetMute: true);
-        runtime.markSessionRunning(true);
-        startedRuntimes.add(runtime);
+            sharedBeforeStartCompleted = true;
+          }
+          await _addHostToHistory(_runtimeHost(runtime).trim());
+          await _primeSessionParametersForStart(runtime: runtime);
+        },
+        onConnectionLost: () {
+          _handleConnectionLost(runtime);
+        },
+      );
+      runtime.resetButtonState(resetMute: true);
+      runtime.markSessionRunning(true);
+      startedRuntimes.add(runtime);
+    }
+
+    try {
+      // Primary (selected) runtime first: its failure aborts the start.
+      await startRuntime(targetRuntimes.first);
+      // Secondary play-group devices: a failure does not kill the session.
+      for (final DeviceRuntime runtime in targetRuntimes.skip(1)) {
+        try {
+          await startRuntime(runtime);
+        } catch (error) {
+          failedReconnects.add(
+            '${runtime.profile?.displayName ?? _runtimeHost(runtime)}: $error',
+          );
+          _resetRuntimeAfterFailedStart(runtime);
+          await runtime.disconnect().catchError((_) {});
+        }
       }
 
+      await _addStartedRuntimesToPlayGroup(startedRuntimes);
       _adaptiveLead = AdaptiveLead(
         baseLead: latencyCompensationMs,
         correctionGain: adaptiveLeadCorrectionGain,
@@ -2343,8 +2591,16 @@ class ConnectionProvider extends ChangeNotifier {
       _learningLastGateOpen = false;
       await _learningAdapter.loadFromAsset(_learningModelAssetPath);
       _heartbeatDriverRuntime = _selectedRuntime;
-      Haptics.medium();
-      lastError = null;
+      if (failedReconnects.isNotEmpty) {
+        Haptics.errorDouble();
+        _reconnectWarning =
+            'Could not reconnect ${failedReconnects.join('; ')}';
+        lastError = _reconnectWarning;
+      } else {
+        Haptics.medium();
+        _reconnectWarning = null;
+        lastError = null;
+      }
       _startHeartbeat();
       notifyListeners();
     } catch (error) {
@@ -2397,15 +2653,22 @@ class ConnectionProvider extends ChangeNotifier {
     _resetElectrodeLevels();
     notifyListeners();
 
-    try {
-      await Future.wait(
-        runningRuntimes.map((DeviceRuntime runtime) {
-          return runtime.stopSignalSession();
-        }),
-      );
-      lastError = null;
-    } catch (error) {
-      lastError = error.toString();
+    final List<String> stopErrors = <String>[];
+    await Future.wait(
+      runningRuntimes.map((DeviceRuntime runtime) async {
+        try {
+          // Keep the transport open on Stop; only the signal stops.
+          await runtime.stopSignalKeepConnection();
+        } catch (error) {
+          stopErrors.add(
+            '${runtime.profile?.displayName ?? _runtimeHost(runtime)}: $error',
+          );
+        }
+      }),
+    );
+    lastError = stopErrors.isEmpty ? null : stopErrors.join('; ');
+    if (stopErrors.isEmpty) {
+      _reconnectWarning = null;
     }
     if (emitHaptic && wasRunning) {
       Haptics.medium();
@@ -3085,7 +3348,8 @@ class ConnectionProvider extends ChangeNotifier {
       if (identical(_selectedRuntime, driverRuntime)) {
         telemetryHdlcDroppedFrames = precompute.hdlcDroppedFrames;
       }
-      lastError = null;
+      // Keep any non-fatal reconnect warning visible across ticks.
+      lastError = _reconnectWarning;
     } catch (error, stackTrace) {
       debugPrint('[HEARTBEAT] tick failed: $error\n$stackTrace');
       // Heartbeat command failed — connection is likely dead. Let the

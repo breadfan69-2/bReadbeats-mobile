@@ -39,6 +39,7 @@ class _FakeFocstimApiService extends FocstimApiService {
 
   int connectCalls = 0;
   int disconnectCalls = 0;
+  bool failConnect = false;
   int startSignalCalls = 0;
   int stopSignalCalls = 0;
   int moveAxisCalls = 0;
@@ -80,6 +81,11 @@ class _FakeFocstimApiService extends FocstimApiService {
     Duration timeout = const Duration(seconds: 5),
   }) async {
     connectCalls += 1;
+    if (failConnect) {
+      _connected = false;
+      _emitState(FocstimConnectionState.error);
+      throw Exception('connect failed');
+    }
     _connected = true;
     _lastResponseMs = DateTime.now().millisecondsSinceEpoch;
     _emitState(FocstimConnectionState.connected);
@@ -249,6 +255,8 @@ void main() {
         expect(provider.sessionRunning, isFalse);
         expect(api.stopSignalCalls, 1);
         expect(api.disconnectCalls, greaterThanOrEqualTo(1));
+        // Stop keeps the socket open; the device stays connected.
+        expect(provider.connectionState, FocstimConnectionState.connected);
 
         provider.dispose();
         await capture.disposeFake();
@@ -920,5 +928,356 @@ void main() {
         await capture.disposeFake();
       },
     );
+
+    test(
+      'stop keeps sockets open and next start reconnects an idle dropped device',
+      () async {
+        final _FakeFocstimApiService initialApi = _FakeFocstimApiService();
+        final List<_FakeFocstimApiService> profileApis =
+            <_FakeFocstimApiService>[];
+        final _FakeCaptureService capture = _FakeCaptureService();
+        final _TestConnectionProvider provider = _TestConnectionProvider(
+          api: initialApi,
+          captureService: capture,
+          apiFactory: () {
+            final _FakeFocstimApiService api = _FakeFocstimApiService();
+            profileApis.add(api);
+            return api;
+          },
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+
+        await provider.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeA = provider.runtimeForProfile(
+          '192.168.1.10:55533',
+        )!;
+
+        await provider.saveDeviceProfile(host: '192.168.1.11', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeB = provider.runtimeForProfile(
+          '192.168.1.11:55533',
+        )!;
+
+        expect(profileApis, hasLength(2));
+        expect(runtimeA.connectionState, FocstimConnectionState.connected);
+        expect(runtimeB.connectionState, FocstimConnectionState.connected);
+
+        await provider.startSession();
+        expect(profileApis[0].startSignalCalls, 1);
+        expect(profileApis[1].startSignalCalls, 1);
+        expect(provider.isProfileInPlayGroup('192.168.1.10:55533'), isTrue);
+        expect(provider.isProfileInPlayGroup('192.168.1.11:55533'), isTrue);
+
+        await provider.stopSession();
+
+        expect(profileApis[0].stopSignalCalls, 1);
+        expect(profileApis[1].stopSignalCalls, 1);
+        expect(runtimeA.sessionRunning, isFalse);
+        expect(runtimeB.sessionRunning, isFalse);
+        // Stop keeps sockets open and leaves the play group unchanged.
+        expect(runtimeA.connectionState, FocstimConnectionState.connected);
+        expect(runtimeB.connectionState, FocstimConnectionState.connected);
+        expect(provider.isProfileInPlayGroup('192.168.1.10:55533'), isTrue);
+        expect(provider.isProfileInPlayGroup('192.168.1.11:55533'), isTrue);
+
+        final int connectsABeforeSecondStart = profileApis[0].connectCalls;
+        final int connectsBBeforeSecondStart = profileApis[1].connectCalls;
+
+        // First-connected device drops its (now idle) socket while stopped.
+        profileApis[0].emitState(FocstimConnectionState.disconnected);
+        await Future<void>.delayed(Duration.zero);
+        expect(runtimeA.connectionState, FocstimConnectionState.disconnected);
+        expect(provider.isProfileInPlayGroup('192.168.1.10:55533'), isTrue);
+
+        await provider.startSession();
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+
+        // Both devices reconnect, not only the selected one.
+        expect(profileApis[0].connectCalls, connectsABeforeSecondStart + 1);
+        expect(profileApis[1].connectCalls, connectsBBeforeSecondStart + 1);
+        expect(profileApis[0].startSignalCalls, 2);
+        expect(profileApis[1].startSignalCalls, 2);
+        expect(runtimeA.connectionState, FocstimConnectionState.connected);
+        expect(runtimeB.connectionState, FocstimConnectionState.connected);
+        expect(runtimeA.sessionRunning, isTrue);
+        expect(runtimeB.sessionRunning, isTrue);
+
+        final int axisCallsA = profileApis[0].moveAxisCalls;
+        final int axisCallsB = profileApis[1].moveAxisCalls;
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        expect(profileApis[0].moveAxisCalls, greaterThan(axisCallsA));
+        expect(profileApis[1].moveAxisCalls, greaterThan(axisCallsB));
+
+        await provider.stopSession();
+        expect(profileApis[0].stopSignalCalls, 2);
+        expect(profileApis[1].stopSignalCalls, 2);
+
+        provider.dispose();
+        await capture.disposeFake();
+      },
+    );
+
+    test(
+      'secondary device failing to reconnect keeps the session on the others',
+      () async {
+        final _FakeFocstimApiService initialApi = _FakeFocstimApiService();
+        final List<_FakeFocstimApiService> profileApis =
+            <_FakeFocstimApiService>[];
+        final _FakeCaptureService capture = _FakeCaptureService();
+        final _TestConnectionProvider provider = _TestConnectionProvider(
+          api: initialApi,
+          captureService: capture,
+          apiFactory: () {
+            final _FakeFocstimApiService api = _FakeFocstimApiService();
+            profileApis.add(api);
+            return api;
+          },
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+
+        await provider.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeA = provider.runtimeForProfile(
+          '192.168.1.10:55533',
+        )!;
+
+        await provider.saveDeviceProfile(host: '192.168.1.11', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeB = provider.runtimeForProfile(
+          '192.168.1.11:55533',
+        )!;
+
+        expect(profileApis, hasLength(2));
+        await provider.startSession();
+        await provider.stopSession();
+
+        // The first device can no longer be reached on the next Play.
+        profileApis[0].failConnect = true;
+
+        await provider.startSession();
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+
+        expect(runtimeB.sessionRunning, isTrue);
+        expect(runtimeB.connectionState, FocstimConnectionState.connected);
+        expect(runtimeA.sessionRunning, isFalse);
+        expect(
+          runtimeA.connectionState,
+          isNot(FocstimConnectionState.connected),
+        );
+        expect(provider.anySessionRunning, isTrue);
+        expect(provider.lastError, contains('192.168.1.10'));
+        expect(provider.isProfileInPlayGroup('192.168.1.10:55533'), isTrue);
+
+        final int axisCallsB = profileApis[1].moveAxisCalls;
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        expect(profileApis[1].moveAxisCalls, greaterThan(axisCallsB));
+
+        await provider.stopSession();
+
+        // The next Play retries the device that failed to reconnect.
+        profileApis[0].failConnect = false;
+        await provider.startSession();
+        expect(runtimeA.sessionRunning, isTrue);
+        expect(runtimeB.sessionRunning, isTrue);
+        await provider.stopSession();
+
+        provider.dispose();
+        await capture.disposeFake();
+      },
+    );
+
+    test(
+      'disconnectProfile removes the device from the play group and next Play skips it',
+      () async {
+        final _FakeFocstimApiService initialApi = _FakeFocstimApiService();
+        final List<_FakeFocstimApiService> profileApis =
+            <_FakeFocstimApiService>[];
+        final _FakeCaptureService capture = _FakeCaptureService();
+        final _TestConnectionProvider provider = _TestConnectionProvider(
+          api: initialApi,
+          captureService: capture,
+          apiFactory: () {
+            final _FakeFocstimApiService api = _FakeFocstimApiService();
+            profileApis.add(api);
+            return api;
+          },
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+
+        await provider.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeA = provider.runtimeForProfile(
+          '192.168.1.10:55533',
+        )!;
+
+        await provider.saveDeviceProfile(host: '192.168.1.11', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeB = provider.runtimeForProfile(
+          '192.168.1.11:55533',
+        )!;
+
+        await provider.startSession();
+        await provider.stopSession();
+
+        await provider.disconnectProfile('192.168.1.10:55533');
+
+        expect(provider.isProfileInPlayGroup('192.168.1.10:55533'), isFalse);
+        expect(provider.isProfileInPlayGroup('192.168.1.11:55533'), isTrue);
+        expect(runtimeA.connectionState, FocstimConnectionState.disconnected);
+        expect(runtimeB.connectionState, FocstimConnectionState.connected);
+
+        await provider.startSession();
+
+        expect(profileApis[0].startSignalCalls, 1);
+        expect(profileApis[1].startSignalCalls, 2);
+        expect(runtimeA.sessionRunning, isFalse);
+        expect(runtimeB.sessionRunning, isTrue);
+
+        await provider.stopSession();
+        provider.dispose();
+        await capture.disposeFake();
+      },
+    );
+
+    test(
+      'testConnect on a second endpoint does not hijack a live connection',
+      () async {
+        final _FakeFocstimApiService initialApi = _FakeFocstimApiService();
+        final List<_FakeFocstimApiService> profileApis =
+            <_FakeFocstimApiService>[];
+        final _FakeCaptureService capture = _FakeCaptureService();
+        final _TestConnectionProvider provider = _TestConnectionProvider(
+          api: initialApi,
+          captureService: capture,
+          apiFactory: () {
+            final _FakeFocstimApiService api = _FakeFocstimApiService();
+            profileApis.add(api);
+            return api;
+          },
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+
+        await provider.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeA = provider.runtimeForProfile(
+          '192.168.1.10:55533',
+        )!;
+        expect(runtimeA.connectionState, FocstimConnectionState.connected);
+        expect(profileApis, hasLength(1));
+
+        // Type a new endpoint while the first device is still connected.
+        provider.setHost('192.168.1.12');
+        await provider.testConnect();
+
+        expect(profileApis, hasLength(2));
+        expect(provider.selectedDeviceProfileId, '192.168.1.12:55533');
+        final DeviceRuntime runtimeC = provider.runtimeForProfile(
+          '192.168.1.12:55533',
+        )!;
+        expect(identical(runtimeC, runtimeA), isFalse);
+        expect(provider.selectedRuntime, same(runtimeC));
+        expect(runtimeC.connectionState, FocstimConnectionState.connected);
+        // The first runtime stays mapped and connected.
+        expect(
+          provider.runtimeForProfile('192.168.1.10:55533'),
+          same(runtimeA),
+        );
+        expect(runtimeA.connectionState, FocstimConnectionState.connected);
+        expect(identical(runtimeA.transport, profileApis[0]), isTrue);
+
+        provider.dispose();
+        await capture.disposeFake();
+      },
+    );
+
+    test(
+      'selectSavedDeviceProfile is ignored while a session is running',
+      () async {
+        final _FakeFocstimApiService initialApi = _FakeFocstimApiService();
+        final List<_FakeFocstimApiService> profileApis =
+            <_FakeFocstimApiService>[];
+        final _FakeCaptureService capture = _FakeCaptureService();
+        final _TestConnectionProvider provider = _TestConnectionProvider(
+          api: initialApi,
+          captureService: capture,
+          apiFactory: () {
+            final _FakeFocstimApiService api = _FakeFocstimApiService();
+            profileApis.add(api);
+            return api;
+          },
+        );
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+
+        await provider.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+        await provider.testConnect();
+        final DeviceRuntime runtimeA = provider.runtimeForProfile(
+          '192.168.1.10:55533',
+        )!;
+
+        await provider.saveDeviceProfile(host: '192.168.1.11', port: 55533);
+        await provider.testConnect();
+
+        await provider.startSession();
+        expect(provider.selectedDeviceProfileId, '192.168.1.11:55533');
+        expect(provider.canChangeSelectedDeviceProfile, isFalse);
+
+        await provider.selectSavedDeviceProfile('192.168.1.10:55533');
+        expect(provider.selectedDeviceProfileId, '192.168.1.11:55533');
+
+        await provider.stopSession();
+        expect(provider.canChangeSelectedDeviceProfile, isTrue);
+
+        await provider.selectSavedDeviceProfile('192.168.1.10:55533');
+        expect(provider.selectedDeviceProfileId, '192.168.1.10:55533');
+        expect(provider.selectedRuntime, same(runtimeA));
+
+        provider.dispose();
+        await capture.disposeFake();
+      },
+    );
+
+    test('play group persists across provider instances', () async {
+      final _FakeFocstimApiService api1 = _FakeFocstimApiService();
+      final _FakeCaptureService capture1 = _FakeCaptureService();
+      final _TestConnectionProvider provider1 = _TestConnectionProvider(
+        api: api1,
+        captureService: capture1,
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      await provider1.saveDeviceProfile(host: '192.168.1.10', port: 55533);
+      await provider1.saveDeviceProfile(host: '192.168.1.11', port: 55533);
+      await provider1.setProfileInPlayGroup('192.168.1.10:55533', true);
+      await provider1.setProfileInPlayGroup('192.168.1.11:55533', true);
+      expect(
+        provider1.playGroupProfileIds,
+        containsAll(<String>['192.168.1.10:55533', '192.168.1.11:55533']),
+      );
+
+      provider1.dispose();
+      await capture1.disposeFake();
+
+      final _FakeFocstimApiService api2 = _FakeFocstimApiService();
+      final _FakeCaptureService capture2 = _FakeCaptureService();
+      final _TestConnectionProvider provider2 = _TestConnectionProvider(
+        api: api2,
+        captureService: capture2,
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      expect(provider2.isProfileInPlayGroup('192.168.1.10:55533'), isTrue);
+      expect(provider2.isProfileInPlayGroup('192.168.1.11:55533'), isTrue);
+
+      provider2.dispose();
+      await capture2.disposeFake();
+    });
   });
 }

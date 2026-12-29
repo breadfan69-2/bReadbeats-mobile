@@ -34,6 +34,7 @@ class DeviceProfileStore {
 
   static const String prefsProfilesKey = 'devices.profiles.v1';
   static const String prefsSelectedProfileIdKey = 'devices.selected_profile_id';
+  static const String prefsPlayGroupKey = 'devices.play_group.v1';
 
   final SharedPreferences? _sharedPreferences;
 
@@ -149,6 +150,36 @@ class DeviceProfileStore {
         requestedSelectedProfileId: profileId,
       ),
     );
+  }
+
+  /// Loads the persisted play-group profile ids (devices that take part in a
+  /// multi-device session). Unknown ids are returned as-is; callers intersect
+  /// them with the profiles that still exist.
+  Future<Set<String>> loadPlayGroup({SharedPreferences? prefs}) async {
+    final SharedPreferences sharedPreferences = prefs ?? await _getPrefs();
+    final List<String>? stored = sharedPreferences.getStringList(
+      prefsPlayGroupKey,
+    );
+    if (stored == null) {
+      return <String>{};
+    }
+    return stored
+        .map((String id) => id.trim())
+        .where((String id) => id.isNotEmpty)
+        .toSet();
+  }
+
+  Future<void> savePlayGroup(
+    Set<String> profileIds, {
+    SharedPreferences? prefs,
+  }) async {
+    final SharedPreferences sharedPreferences = prefs ?? await _getPrefs();
+    final List<String> sorted = profileIds.toList()..sort();
+    if (sorted.isEmpty) {
+      await sharedPreferences.remove(prefsPlayGroupKey);
+      return;
+    }
+    await sharedPreferences.setStringList(prefsPlayGroupKey, sorted);
   }
 
   Future<SharedPreferences> _getPrefs() async {

@@ -24,7 +24,7 @@ class DevicesSection extends StatelessWidget {
   final VoidCallback onOpenDeviceDetail;
   final Future<void> Function(DeviceProfile profile) onOpenCalibration;
   final Future<void> Function(DeviceProfile profile) onConnectProfile;
-  final Future<void> Function() onDisconnectProfile;
+  final Future<void> Function(DeviceProfile profile) onDisconnectProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +101,7 @@ class DevicesSection extends StatelessWidget {
                     onOpenDeviceDetail: onOpenDeviceDetail,
                     onOpenCalibration: () => onOpenCalibration(profile),
                     onConnect: () => onConnectProfile(profile),
-                    onDisconnect: onDisconnectProfile,
+                    onDisconnect: () => onDisconnectProfile(profile),
                   ),
                 ),
               ),
@@ -148,6 +148,7 @@ class _DeviceCard extends StatelessWidget {
         runtimeConnectionState == FocstimConnectionState.connecting;
     final bool running = runtime?.sessionRunning ?? false;
     final bool muted = runtime?.buttonStateMachine.buttonHoldMuted ?? false;
+    final bool inPlayGroup = connection.isProfileInPlayGroup(profile.id);
     final bool calibrating =
         runtime?.calibrationController.pattern != CalibrationPattern.none;
     final bool canSelect =
@@ -191,6 +192,12 @@ class _DeviceCard extends StatelessWidget {
                     style: const TextStyle(color: Colors.white30, fontSize: 11),
                   ),
                 ],
+              ),
+            ),
+            _PlayGroupToggleButton(
+              inPlayGroup: inPlayGroup,
+              onPressed: () => unawaited(
+                connection.setProfileInPlayGroup(profile.id, !inPlayGroup),
               ),
             ),
             if (selected)
@@ -273,6 +280,11 @@ class _DeviceCard extends StatelessWidget {
               ),
               if (selected)
                 const _StateChip(label: 'SELECTED', color: kAccentCyan),
+              if (inPlayGroup)
+                const _StateChip(
+                  label: 'IN PLAY GROUP',
+                  color: Color(0xFF7B61FF),
+                ),
               if (running)
                 const _StateChip(label: 'RUNNING', color: Color(0xFF00C2FF)),
               if (calibrating)
@@ -347,6 +359,12 @@ class _DeviceCard extends StatelessWidget {
                   label: 'Connect',
                   onPressed: () => unawaited(onConnect()),
                 ),
+              _ActionButton(
+                label: inPlayGroup ? 'Leave Group' : 'Join Group',
+                onPressed: () => unawaited(
+                  connection.setProfileInPlayGroup(profile.id, !inPlayGroup),
+                ),
+              ),
               _ActionButton(
                 label: 'Calibrate',
                 onPressed: selected
@@ -454,6 +472,32 @@ class _MutedBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PlayGroupToggleButton extends StatelessWidget {
+  const _PlayGroupToggleButton({
+    required this.inPlayGroup,
+    required this.onPressed,
+  });
+
+  final bool inPlayGroup;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: inPlayGroup ? 'Leave play group' : 'Join play group',
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+      color: onPressed == null
+          ? Colors.white24
+          : inPlayGroup
+          ? kAccentCyan
+          : Colors.white38,
+      icon: Icon(inPlayGroup ? Icons.group : Icons.group_add_outlined),
     );
   }
 }
